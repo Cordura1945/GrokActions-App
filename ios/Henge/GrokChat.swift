@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 /// GrokActions' own chat with Grok (GrokAgent: Grok's agent mode over ACP), in the GrokActions look:
 /// bubbles, tool cards, a glowing input bar, pictures and videos to attach.
@@ -65,7 +66,7 @@ struct GrokChatView: View {
                 }
                 .font(.system(size: 19, weight: .heavy))
                 Menu {
-                    ForEach(agent.models, id: \.id) { m in
+                    ForEach(Array(agent.models.enumerated()), id: \.offset) { _, m in
                         Button(m.name) { agent.choose(model: m.id) }
                     }
                 } label: {
@@ -253,7 +254,7 @@ struct GrokChatView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }
                                 Button { attachments.remove(at: i) } label: {
-                                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(.white, .black.opacity(0.6))
+                                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(Color.white, Color.black.opacity(0.6))
                                 }
                                 .offset(x: 5, y: -5)
                             }
@@ -279,11 +280,11 @@ struct GrokChatView: View {
                     .padding(.vertical, 10)
                 if agent.phase == .busy {
                     Button { agent.cancel() } label: {
-                        Image(systemName: "stop.circle.fill").font(.system(size: 34)).foregroundStyle(.white, Desk.bad)
+                        Image(systemName: "stop.circle.fill").font(.system(size: 34)).foregroundStyle(Color.white, Desk.bad)
                     }
                 } else {
                     Button { submit() } label: {
-                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 34)).foregroundStyle(.white, Self.blue)
+                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 34)).foregroundStyle(Color.white, Self.blue)
                     }
                     .disabled(agent.phase != .ready || preparing || (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty))
                 }
