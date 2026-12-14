@@ -107,13 +107,18 @@ struct GrokTabView: View {
     @ObservedObject private var session = TerminalSession.shared
     @ObservedObject private var jit = JITCoordinator.shared
     @ObservedObject private var installer = GrokInstaller.shared
+    @ObservedObject private var agent = GrokAgent.shared
     @State private var showTerminal = false
+    @State private var showChat = false
+    @State private var chatPrefill: String?
     @State private var jitReady = JITBootstrap.ready
     @AppStorage("grok.name") private var name = ""
 
     private var grok: MacApp? { store.apps.first { $0.canRun && TerminalSession.isGrok($0) } }
-    private var blocked: Bool { !session.started && henge_tl_ran_program() != 0 }
-    private var canOpen: Bool { grok != nil && !blocked && (jitReady || session.started) }
+    /// One program per launch: the chat (Grok's agent mode) or the terminal, whichever started first.
+    private var blocked: Bool { !agent.started && henge_tl_ran_program() != 0 }
+    private var terminalBlocked: Bool { !session.started && henge_tl_ran_program() != 0 }
+    private var canOpen: Bool { grok != nil && !blocked && (jitReady || agent.started) }
 
     // MARK: Look
 
@@ -148,7 +153,7 @@ struct GrokTabView: View {
             }
             .font(.system(size: 30, weight: .heavy))
             Text(name.isEmpty ? "Hallo 👋" : "Hallo \(name) 👋").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
-            Text(session.started ? "Grok läuft. Deine Sitzung wartet." : "Was bauen wir heute?")
+            Text(agent.started || session.started ? "Grok läuft. Dein Chat wartet." : "Was bauen wir heute?")
                 .font(.system(size: 17)).foregroundStyle(Color(white: 0.75))
         }
         .frame(maxWidth: .infinity).padding(.top, 12).padding(.bottom, 20)
@@ -173,7 +178,8 @@ struct GrokTabView: View {
             Divider().overlay(Color.white.opacity(0.08)).padding(.leading, 34)
             row("Werkzeuge", "Bauen, Befehle, Suche, GitHub", Self.blue)
             Divider().overlay(Color.white.opacity(0.08)).padding(.leading, 34)
-            row("Sitzung", session.started ? "Läuft" : "Nicht gestartet", session.started ? Self.blue : Color(white: 0.45))
+            row("Sitzung", agent.started ? "Chat läuft" : session.started ? "Terminal läuft" : "Nicht gestartet",
+                agent.started || session.started ? Self.blue : Color(white: 0.45))
         }
         .glassCard()
         .padding(.bottom, 16)
@@ -214,7 +220,7 @@ struct GrokTabView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "sparkles").font(.system(size: 18))
-                Text(session.started ? "Zurück zu Grok" : "Grok öffnen").font(.system(size: 18, weight: .semibold))
+                Text(agent.started ? "Zurück zum Chat" : "Grok öffnen").font(.system(size: 18, weight: .semibold))
                 Spacer()
                 Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(Self.blue)
             }
@@ -225,7 +231,19 @@ struct GrokTabView: View {
             .shadow(color: Self.blue.opacity(0.6), radius: 14)
         }
         .disabled(!canOpen)
-        .padding(.bottom, 10)
+        .padding(.bottom, 6)
+    }
+
+    /// Grok's own screen, for those who want it (and for signing in the first time).
+    private var terminalButton: some View {
+        Button {
+            showTerminal = true
+        } label: {
+            Label(session.started ? "Zurück zum Terminal" : "Im Terminal öffnen (Profi-Ansicht, Anmeldung)", systemImage: "terminal")
+                .font(.system(size: 14, weight: .medium)).foregroundStyle(Self.blue)
+        }
+        .disabled(grok == nil || terminalBlocked || (!jitReady && !session.started))
+        .padding(.bottom, 14)
     }
 
     private var installCard: some View {
@@ -281,7 +299,7 @@ struct GrokTabView: View {
 
     private var tips: some View {
         VStack(spacing: 0) {
-            tip("person.badge.key", "Anmelden", "Beim ersten Start tippst du auf „Click to copy sign-in URL“ und öffnest den Link in Safari. Klappt das nicht: accounts.x.ai/oauth2/device?user_code=DEIN-CODE")
+            tip("person.badge.key", "Anmelden", "Einmal am Anfang: „Im Terminal öffnen“, dort auf „Click to copy sign-in URL“ tippen und den Link in Safari öffnen (sonst accounts.x.ai/oauth2/device?user_code=DEIN-CODE). Danach GrokActions neu starten, der Chat ist dann angemeldet.")
             Divider().overlay(Color.white.opacity(0.08)).padding(.leading, 50)
             tip("wrench.and.screwdriver", "Werkzeuge", "Grok baut, startet Befehle, sucht, lädt herunter und speichert auf GitHub – mit denselben Werkzeugen wie Claude in Foundry.")
             Divider().overlay(Color.white.opacity(0.08)).padding(.leading, 50)
@@ -302,9 +320,9 @@ struct GrokTabView: View {
                     VStack(spacing: 0) {
                         hero
                         if !jitReady && !session.started { jitWarning }
-                        if grok != nil { openButton; starterGrid }
+                        if grok != nil { openButton; terminalButton; starterGrid }
                         status
-                        if blocked {
+                        if blocked && terminalBlocked {
                             Text("In diesem Start lief schon ein anderes Programm. Schließe GrokActions (wegwischen) und öffne es neu.")
                                 .font(.system(size: 13)).foregroundStyle(Desk.warn)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.bottom, 16)
@@ -326,6 +344,11 @@ struct GrokTabView: View {
             .fullScreenCover(isPresented: $showTerminal) {
                 if let app = grok { MacTerminalView(app: app, arguments: "") }
             }
+            .background {
+                Color.clear.fullScreenCover(isPresented: $showChat) {
+                    if let app = grok { GrokChatView(app: app, prefill: chatPrefill) }
+                }
+            }
         }
         .environment(\.colorScheme, .dark)
         .onAppear { store.reload() }
@@ -337,13 +360,10 @@ struct GrokTabView: View {
         }
     }
 
-    /// Opens the terminal (starting Grok if it isn't running) and types `text` into Grok's input, without return.
+    /// Opens the chat (starting Grok if it isn't running), with `text` in the input box.
     private func open(typing text: String?) {
-        let wasRunning = session.started
-        showTerminal = true
-        guard let text else { return }
-        // A Grok just started needs a few seconds before its input box is there.
-        DispatchQueue.main.asyncAfter(deadline: .now() + (wasRunning ? 0.6 : 8)) { session.send(text) }
+        chatPrefill = text
+        showChat = true
     }
 }
 

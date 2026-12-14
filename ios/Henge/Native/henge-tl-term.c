@@ -528,6 +528,15 @@ int henge_tl_term_start(const char *path, const char *const *args, const char *c
         free(copy);
     }
     if (dir && chdir(dir)) fprintf(stderr, "henge: term: cannot enter %s: %s\n", dir, strerror(errno));
+    /* HENGE_TERM_RAW=1: a program that speaks a protocol on its standard input and output (Grok's agent mode, for the
+       app's own chat): no echo, no line editing, no output translation, bytes as they are. */
+    const char *raw = getenv("HENGE_TERM_RAW");
+    if (raw && !strcmp(raw, "1")) {
+        tio.c_lflag &= ~(tcflag_t)(ECHO | ICANON | ISIG | IEXTEN);
+        tio.c_oflag &= ~(tcflag_t)OPOST;
+        tio.c_iflag &= ~(tcflag_t)ICRNL;
+        fprintf(stderr, "henge: term: raw input and output\n");
+    }
     const char *screen = getenv("HENGE_TERM_STDERR");
     stderr_screen = screen && !strcmp(screen, "1");
     if (stderr_screen) fprintf(stderr, "henge: term: the program's screen on standard error goes to the terminal\n");

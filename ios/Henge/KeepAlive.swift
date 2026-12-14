@@ -32,7 +32,7 @@ enum KeepAlive {
         let s = henge_vm_state()
         // Not for a Linux machine yet: it is not paused in the background (InstantResume.rest), and one running on
         // there would draw with a GPU that is not Henge's then. It is left to iOS, as before.
-        return enabled && (((s == 1 || s == 3 || s == 4) && henge_vm_is_linux() == 0) || Installer.shared.busy || TerminalSession.shared.working)
+        return enabled && (((s == 1 || s == 3 || s == 4) && henge_vm_is_linux() == 0) || Installer.shared.busy || TerminalSession.shared.working || GrokAgent.shared.working)
     }
 
     /// Once, at launch: follow what Henge is doing, and say in the log what iOS tells it about memory.
