@@ -452,6 +452,11 @@ static int term_fcntl(int fd, int cmd, ...) {
 }
 
 /* The loader answers these itself: asked first. */
+/* The program's own command line. Rust (Grok) and other programs read it through _NSGetArgv rather than main's
+   arguments; libSystem's answers with GrokActions' own command line, so its options were lost. */
+static int *term_NSGetArgc(void) { return &g_argc; }
+static char ***term_NSGetArgv(void) { return &g_argv; }
+
 static void *first_lookup(const char *symbol) {
     void *action = tl_tool_file_action(symbol);
     if (action) return action;
@@ -464,6 +469,8 @@ static void *first_lookup(const char *symbol) {
     if (!strcmp(symbol, "_stat")) return (void *)term_stat;
     if (!strcmp(symbol, "_kevent")) return (void *)term_kevent;
     if (!strcmp(symbol, "_kevent64")) return (void *)term_kevent64;
+    if (!strcmp(symbol, "__NSGetArgc")) return (void *)term_NSGetArgc;
+    if (!strcmp(symbol, "__NSGetArgv")) return (void *)term_NSGetArgv;
     if (stderr_screen && !strcmp(symbol, "_dup")) return (void *)term_dup;
     if (stderr_screen && !strcmp(symbol, "_dup2")) return (void *)term_dup2;
     if (stderr_screen && !strcmp(symbol, "_fcntl")) return (void *)term_fcntl;
