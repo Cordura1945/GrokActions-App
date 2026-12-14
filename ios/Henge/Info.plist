@@ -65,6 +65,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Henge can use the volume buttons as the trackpad's mouse buttons. Receiving those presses needs the camera active; no video is recorded, saved or shown.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>GrokActions schreibt auf, was in deinen Videos gesprochen wird, damit Grok es lesen kann.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Henge can give the Mac this device's microphone as its sound input, when you turn that on in Settings. It records only while an app on the Mac is listening.</string>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import PhotosUI
 import AVFoundation
+import Speech
 import UniformTypeIdentifiers
 
 /// A video picked in Photos, copied to a file of our own (the picker's copy is gone when the import returns).
@@ -47,7 +48,8 @@ enum Screenshots {
         var paths: [String] = [], failed = 0
         for (i, item) in items.enumerated() {
             // A video: the AI models look at pictures, not videos, so it comes in as stills (about one a second,
-            // twelve at most) beside the video itself in Attachments (for an app that should play it).
+            // twelve at most) and what is said in it as text, beside the video itself in Attachments (for an app that
+            // should play it).
             if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
                 guard let movie = try? await item.loadTransferable(type: PickedMovie.self) else { failed += 1; continue }
                 let stills = await frames(of: movie.url)
@@ -56,6 +58,11 @@ enum Screenshots {
                     if (try? jpeg.write(to: url)) != nil { paths.append(url.path) }
                 }
                 try? fm.createDirectory(at: Attachments.folder, withIntermediateDirectories: true)
+                // What is said in it, as text with times: the models read that, they do not hear.
+                if let text = await transcript(of: movie.url) {
+                    let url = Attachments.folder.appendingPathComponent("\(base)-video\(i + 1)-ton.txt")
+                    if (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil { paths.append(url.path) }
+                }
                 let keep = Attachments.folder.appendingPathComponent("\(base)-video\(i + 1).\(movie.url.pathExtension.isEmpty ? "mov" : movie.url.pathExtension)")
                 try? fm.removeItem(at: keep)
                 if (try? fm.moveItem(at: movie.url, to: keep)) != nil { paths.append(keep.path) } else { try? fm.removeItem(at: movie.url) }
@@ -90,6 +97,53 @@ enum Screenshots {
             if let jpeg = UIImage(cgImage: got.image).jpegData(compressionQuality: 0.85) { stills.append(jpeg) }
         }
         return stills
+    }
+
+    /// The speech in a video as text, a line about every six seconds with its time; nil when it has no sound, no speech,
+    /// or speech recognition is not allowed. Recognized on the iPhone where it can be (nothing leaves it then).
+    static func transcript(of url: URL) async -> String? {
+        let asset = AVURLAsset(url: url)
+        guard let tracks = try? await asset.loadTracks(withMediaType: .audio), !tracks.isEmpty else { return nil }
+        let allowed: SFSpeechRecognizerAuthorizationStatus = await withCheckedContinuation { c in
+            SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) }
+        }
+        guard allowed == .authorized,
+              let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "de-DE")),
+              recognizer.isAvailable else { return nil }
+        // The sound alone, as m4a: the recognizer reads audio files.
+        let audio = FileManager.default.temporaryDirectory.appendingPathComponent("speech-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: audio) }
+        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { return nil }
+        export.outputURL = audio
+        export.outputFileType = .m4a
+        let exported: Bool = await withCheckedContinuation { c in
+            export.exportAsynchronously { c.resume(returning: export.status == .completed) }
+        }
+        guard exported else { return nil }
+        let request = SFSpeechURLRecognitionRequest(url: audio)
+        request.shouldReportPartialResults = false
+        request.addsPunctuation = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        var task: SFSpeechRecognitionTask?
+        let result: SFSpeechRecognitionResult? = await withCheckedContinuation { c in
+            var done = false
+            task = recognizer.recognitionTask(with: request) { result, error in
+                guard !done else { return }
+                if let result, result.isFinal { done = true; c.resume(returning: result) }
+                else if error != nil { done = true; c.resume(returning: nil) }
+            }
+        }
+        _ = task
+        guard let transcription = result?.bestTranscription, !transcription.formattedString.isEmpty else { return nil }
+        func clock(_ t: TimeInterval) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
+        var lines: [String] = [], words: [String] = [], start: TimeInterval = 0
+        for segment in transcription.segments {
+            if words.isEmpty { start = segment.timestamp }
+            words.append(segment.substring)
+            if segment.timestamp - start >= 6 { lines.append("[\(clock(start))] " + words.joined(separator: " ")); words = [] }
+        }
+        if !words.isEmpty { lines.append("[\(clock(start))] " + words.joined(separator: " ")) }
+        return "Gesprochener Text im Video (automatisch erkannt, kann Fehler enthalten):\n\n" + lines.joined(separator: "\n") + "\n"
     }
 
     /// Types the paths into Claude's prompt, each followed by a space, without pressing return.
