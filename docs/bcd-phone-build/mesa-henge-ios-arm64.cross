@@ -1,0 +1,32 @@
+# Replace every /DOCS below with the Documents folder of your Foundry app.
+# Copyright 2026 Connor Gow. This file was taken from https://github.com/willfaust/Madeira (pull request #462)
+# under GPL-3.0-or-later. See THIRD-PARTY-NOTICES.md.
+# Meson cross file for iOS arm64 (device). /DOCS/Projects/Toolchain/sdk/iPhoneOS.sdk is filled in by build.sh.
+# The VK_USE_PLATFORM_* defines match what MoltenVK's mvk_vulkan.h sets, so
+# every file sees the same Vulkan platform types whatever it includes first.
+[binaries]
+c = '/DOCS/Projects/Toolchain/bin/clang'
+cpp = '/DOCS/Projects/Toolchain/bin/clang++'
+objc = '/DOCS/Projects/Toolchain/bin/clang'
+ar = '/DOCS/Projects/Toolchain/bin/ar'
+strip = '/DOCS/Projects/Toolchain/bin/strip'
+pkg-config = 'false'
+
+[built-in options]
+c_args = ['-arch', 'arm64', '-isysroot', '/DOCS/Projects/Toolchain/sdk/iPhoneOS.sdk', '-miphoneos-version-min=17.0', '-DVK_USE_PLATFORM_METAL_EXT=1', '-DVK_USE_PLATFORM_IOS_MVK=1']
+cpp_args = ['-arch', 'arm64', '-isysroot', '/DOCS/Projects/Toolchain/sdk/iPhoneOS.sdk', '-miphoneos-version-min=17.0', '-DVK_USE_PLATFORM_METAL_EXT=1', '-DVK_USE_PLATFORM_IOS_MVK=1']
+objc_args = ['-arch', 'arm64', '-isysroot', '/DOCS/Projects/Toolchain/sdk/iPhoneOS.sdk', '-miphoneos-version-min=17.0', '-DVK_USE_PLATFORM_METAL_EXT=1', '-DVK_USE_PLATFORM_IOS_MVK=1']
+c_link_args = ['-arch', 'arm64', '-isysroot', '/DOCS/Projects/Toolchain/sdk/iPhoneOS.sdk', '-miphoneos-version-min=17.0']
+cpp_link_args = ['-arch', 'arm64', '-isysroot', '/DOCS/Projects/Toolchain/sdk/iPhoneOS.sdk', '-miphoneos-version-min=17.0']
+objc_link_args = ['-arch', 'arm64', '-isysroot', '/DOCS/Projects/Toolchain/sdk/iPhoneOS.sdk', '-miphoneos-version-min=17.0']
+
+[host_machine]
+system = 'darwin'
+subsystem = 'ios'
+kernel = 'xnu'
+cpu_family = 'aarch64'
+cpu = 'aarch64'
+endian = 'little'
+
+[properties]
+needs_exe_wrapper = true

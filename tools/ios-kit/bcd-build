@@ -1,0 +1,495 @@
+#!/usr/bin/env python3
+# bcd-build: builds BCD (Madeira) in a Mac with Xcode, by running the steps of the project's own GitHub workflow
+# (.github/workflows/build-ipa.yml) here, in order, the way GitHub's macOS runner would. Nothing is copied out of the
+# workflow, so the build stays the one the project ships; this file only reads it. Written for Henge, GPL-2.0-or-later.
+#
+#   bcd-build [SOURCE]              check the Mac, then build (SOURCE: the BCD folder, cloned with --recursive; default .)
+#   bcd-build --check               only say what this Mac still needs
+#   bcd-build --setup               install what is missing (Homebrew tools, Xcode's first-launch parts, submodules)
+#   bcd-build --list                number and name every step
+#   bcd-build --dry-run             show which steps would run, with their commands, without running them
+#   bcd-build --from N|NAME         start at a step (what earlier steps worked out is kept in build/.bcd-build-state.json)
+#   bcd-build --to N|NAME           stop after a step (default: the step that packages the unsigned IPAs)
+#   bcd-build --only RE / --skip RE run only / leave out steps whose name matches
+#
+# Not run: checkout (the folder is the checkout), cache saves, uploads, and every step that needs the owner's secrets
+# (signing, buckets, mail). A cache-restore step counts as a hit when everything it restores is already here, so a
+# second build skips what the first one made. The IPAs come out unsigned: sign them with the signing app before
+# installing (an unsigned Madeira.debug.dylib is refused at launch). They are also copied to ~/Henge, Henge's Shared.
+import glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+
+WORKFLOW = '.github/workflows/build-ipa.yml'
+# In Henge's Mac apps terminal (the phone, no macOS) the tools are in $HENGE_TOOLS/bin and xcodebuild is devtools'.
+HENGE = os.environ.get('HENGE_TOOLS')
+if HENGE: os.environ['PATH'] = os.path.join(HENGE, 'bin') + ':' + os.environ.get('PATH', '')
+# Programs here run inside the terminal's own process: a Swift trap (fatalError, precondition) would end it.
+# Toolkit swiftc then makes those print and exit 1 instead; HENGE_SWIFT_TRAPS=1 keeps real traps.
+if HENGE and os.environ.get('HENGE_SWIFT_TRAPS') != '1': os.environ.setdefault('SWIFTC_SOFT_TRAPS', '1')
+BREW = 'cmake pkg-config autoconf automake libtool jq p7zip xz zstd flex bison ninja meson go node texinfo gnu-sed coreutils'.split()
+
+# ---------------------------------------------------------------------- a small YAML reader, for a workflow's steps
+def unquote(s):
+    s = s.strip()
+    if len(s) >= 2 and s[0] == s[-1] == '"':
+        return bytes(s[1:-1], 'utf-8').decode('unicode_escape') if '\\' in s else s[1:-1]
+    if len(s) >= 2 and s[0] == s[-1] == "'":
+        return s[1:-1].replace("''", "'")
+    return s
+
+def strip_comment(s):
+    q = None
+    for i, c in enumerate(s):
+        if q:
+            if c == q: q = None
+        elif c in '"\'' and (i == 0 or s[i-1] in ' :[,'): q = c
+        elif c == '#' and (i == 0 or s[i-1] in ' \t'): return s[:i].rstrip()
+    return s.rstrip()
+
+def ind(l): return len(l) - len(l.lstrip(' '))
+def skip(l): return not l.strip() or l.lstrip().startswith('#')
+
+def block_scalar(lines, i, parent, style):
+    out, bi = [], None
+    while i < len(lines):
+        l = lines[i]
+        if l.strip():
+            if ind(l) <= parent: break
+            if bi is None: bi = ind(l)
+            if ind(l) < bi: break
+            out.append(l[bi:])
+        else: out.append('')
+        i += 1
+    while out and out[-1] == '': out.pop()
+    if style.startswith('>'):
+        text, para = [], []
+        for l in out:
+            if l == '' or l.startswith(' '):
+                if para: text.append(' '.join(para)); para = []
+                text.append(l)
+            else: para.append(l)
+        if para: text.append(' '.join(para))
+        out = text
+    s = '\n'.join(out)
+    return (s if style.endswith('-') else s + '\n'), i
+
+def mapping(lines, i, k, first=None):
+    d = {}
+    while True:
+        if first is not None: l, first = ' ' * k + first, None
+        else:
+            while i < len(lines) and skip(lines[i]): i += 1
+            if i >= len(lines) or ind(lines[i]) != k or lines[i].lstrip().startswith('- '): break
+            l = lines[i]; i += 1
+        m = re.match(r'\s*([\w.-]+):(?:\s+(.*))?$', l)
+        if not m: raise SystemExit('workflow line %d: cannot read %r' % (i, l.strip()))
+        key, v = m.group(1), strip_comment(m.group(2) or '')
+        if v in ('|', '|-', '|+', '>', '>-', '>+'): d[key], i = block_scalar(lines, i, k, v)
+        elif v == '':
+            j = i
+            while j < len(lines) and skip(lines[j]): j += 1
+            if j < len(lines) and ind(lines[j]) > k: d[key], i = mapping(lines, j, ind(lines[j]))
+            else: d[key] = ''
+        else: d[key] = unquote(v)
+    return d, i
+
+def read_steps(path):
+    lines = open(path, encoding='utf-8').read().split('\n')
+    start = next((n for n, l in enumerate(lines) if re.match(r'\s*steps:\s*$', l)), None)
+    if start is None: raise SystemExit(path + ': no steps')
+    base, i, steps = ind(lines[start]), start + 1, []
+    while i < len(lines):
+        l = lines[i]
+        if skip(l): i += 1; continue
+        if ind(l) <= base: break
+        m = re.match(r'(\s*)- (.*)$', l)
+        if not m: raise SystemExit('workflow line %d: expected a step' % (i + 1))
+        s, i = mapping(lines, i + 1, len(m.group(1)) + 2, m.group(2))
+        s['_line'] = i
+        steps.append(s)
+    return steps
+
+# ---------------------------------------------------------------------- ${{ }} expressions and if:
+TOK = re.compile(r"\s*(?:(\d+(?:\.\d+)?)|'((?:[^']|'')*)'|(==|!=|<=|>=|&&|\|\||[!<>(),\[\]])|([A-Za-z_][\w-]*(?:\.[\w-]+|\.\*)*))")
+
+class Expr:
+    def __init__(self, ctx, src):
+        self.ctx, self.t, p = ctx, [], 0
+        src = src.strip()
+        while p < len(src):
+            m = TOK.match(src, p)
+            if not m or m.end() == p:
+                if src[p:].strip() == '': break
+                raise ValueError('cannot read expression: ' + src)
+            p = m.end()
+            if m.group(1) is not None: self.t.append(('v', float(m.group(1))))
+            elif m.group(2) is not None: self.t.append(('v', m.group(2).replace("''", "'")))
+            elif m.group(3): self.t.append(('o', m.group(3)))
+            else:
+                w = m.group(4)
+                self.t.append(('v', {'true': True, 'false': False, 'null': None}[w]) if w in ('true', 'false', 'null') else ('n', w))
+        self.p = 0
+    def peek(self): return self.t[self.p] if self.p < len(self.t) else (None, None)
+    def eat(self, o):
+        if self.peek() == ('o', o): self.p += 1; return True
+        return False
+    def run(self):
+        v = self.orr()
+        if self.p != len(self.t): raise ValueError('extra text in expression')
+        return v
+    def orr(self):
+        v = self.andd()
+        while self.eat('||'): r = self.andd(); v = v if truthy(v) else r
+        return v
+    def andd(self):
+        v = self.cmp()
+        while self.eat('&&'): r = self.cmp(); v = r if truthy(v) else v
+        return v
+    def cmp(self):
+        v = self.unary()
+        while self.peek()[0] == 'o' and self.peek()[1] in ('==', '!=', '<', '>', '<=', '>='):
+            o = self.t[self.p][1]; self.p += 1; r = self.unary()
+            a, b = loose(v), loose(r)
+            if o == '==': v = a == b
+            elif o == '!=': v = a != b
+            else:
+                try: v = {'<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b}[o]
+                except TypeError: v = False
+        return v
+    def unary(self):
+        if self.eat('!'): return not truthy(self.unary())
+        if self.eat('('):
+            v = self.orr()
+            if not self.eat(')'): raise ValueError('missing )')
+            return v
+        k, w = self.peek(); self.p += 1
+        if k == 'v': return w
+        if k != 'n': raise ValueError('unexpected %r' % (w,))
+        if self.eat('('):
+            args = []
+            if not self.eat(')'):
+                while True:
+                    args.append(self.orr())
+                    if self.eat(')'): break
+                    if not self.eat(','): raise ValueError('missing , or )')
+            return self.ctx.call(w, args)
+        v = self.ctx.lookup(w)
+        while self.eat('['):
+            key = self.orr(); self.eat(']')
+            v = v.get(str(key)) if isinstance(v, dict) else None
+        return v
+
+def truthy(v): return bool(v) and v != 0
+def loose(v):
+    if isinstance(v, str):
+        if v.strip() == '': return 0.0
+        try: return float(v)
+        except ValueError: return v.lower()
+    if isinstance(v, bool): return 1.0 if v else 0.0
+    if v is None: return 0.0
+    return v
+def text(v):
+    if v is None: return ''
+    if isinstance(v, bool): return 'true' if v else 'false'
+    if isinstance(v, float): return str(int(v)) if v == int(v) else str(v)
+    return str(v)
+
+class Context:
+    def __init__(self, st, work):
+        self.st, self.work = st, work
+    def lookup(self, name):
+        parts = name.split('.')
+        root = {
+            'steps': self.st['steps'], 'env': self.st['env'], 'secrets': {}, 'vars': {}, 'inputs': {}, 'matrix': {},
+            'github': {'workspace': self.work, 'run_number': self.st.get('run', 1), 'run_id': self.st.get('run', 1),
+                       'repository': os.environ.get('GITHUB_REPOSITORY', 'local/bcd'), 'event_name': 'workflow_dispatch',
+                       'ref': 'refs/heads/main', 'ref_name': 'main', 'sha': self.st.get('sha', ''), 'actor': 'local',
+                       'server_url': 'https://github.com', 'job': 'build'},
+            'runner': {'os': 'macOS', 'arch': 'ARM64', 'temp': self.st['temp'], 'name': 'bcd-build'},
+            'job': {'status': self.status()},
+        }
+        v = root.get(parts[0])
+        for p in parts[1:]: v = v.get(p) if isinstance(v, dict) else None
+        return v
+    def status(self): return 'failure' if self.st['failed'] else 'success'
+    def call(self, f, a):
+        f = f.lower()
+        if f in ('success', 'always', 'failure', 'cancelled'):
+            return {'success': not self.st['failed'], 'always': True, 'failure': self.st['failed'], 'cancelled': False}[f]
+        if f == 'hashfiles': return hash_files(self.work, [text(x) for x in a])
+        if f == 'contains':
+            h, n = a[0], text(a[1]).lower()
+            return any(text(x).lower() == n for x in h) if isinstance(h, list) else n in text(h).lower()
+        if f == 'startswith': return text(a[0]).lower().startswith(text(a[1]).lower())
+        if f == 'endswith': return text(a[0]).lower().endswith(text(a[1]).lower())
+        if f == 'format': return re.sub(r'\{(\d+)\}', lambda m: text(a[int(m.group(1)) + 1]), text(a[0]))
+        if f == 'join': return text(a[1] if len(a) > 1 else ',').join(text(x) for x in a[0]) if isinstance(a[0], list) else text(a[0])
+        if f == 'tojson': return json.dumps(a[0])
+        if f == 'fromjson': return json.loads(text(a[0]))
+        raise ValueError('function %s() is not known' % f)
+
+def hash_files(work, pats):
+    files = set()
+    for p in pats:
+        neg = p.startswith('!')
+        hit = {os.path.normpath(x) for x in glob.glob(os.path.join(work, p.lstrip('!')), recursive=True) if os.path.isfile(x)}
+        files = files - hit if neg else files | hit
+    if not files: return ''
+    h = hashlib.sha256()
+    for f in sorted(files):
+        with open(f, 'rb') as fh: h.update(hashlib.sha256(fh.read()).digest())
+    return h.hexdigest()
+
+def subst(ctx, s):
+    return re.sub(r'\$\{\{(.*?)\}\}', lambda m: text(Expr(ctx, m.group(1)).run()), s, flags=re.S)
+
+def condition(ctx, cond):
+    if cond is None or cond == '': cond = 'success()'
+    cond = cond.strip()
+    m = re.fullmatch(r'\$\{\{(.*)\}\}', cond, re.S)
+    if m: cond = m.group(1)
+    if not re.search(r'\b(success|failure|always|cancelled)\s*\(', cond): cond = 'success() && (%s)' % cond
+    return truthy(Expr(ctx, cond).run())
+
+# ---------------------------------------------------------------------- the files a step writes for the next ones
+def read_kv(path):
+    out = {}
+    if not os.path.exists(path): return out
+    lines = open(path, encoding='utf-8', errors='replace').read().split('\n')
+    i = 0
+    while i < len(lines):
+        l = lines[i]; i += 1
+        m = re.match(r'([^=<\s]+)<<(.+)$', l)
+        if m:
+            val = []
+            while i < len(lines) and lines[i] != m.group(2): val.append(lines[i]); i += 1
+            i += 1; out[m.group(1)] = '\n'.join(val)
+        elif '=' in l:
+            k, v = l.split('=', 1); out[k] = v
+    return out
+
+def kind(s):
+    u = s.get('uses', '')
+    if u.startswith('actions/cache/restore') or u.startswith('actions/cache@'): return 'cache'
+    if u: return 'skip-uses'
+    if 'secrets.' in json.dumps(s): return 'secret'
+    return 'run'
+
+def name_of(s):
+    return s.get('name') or (s.get('uses') and 'uses: ' + s['uses']) or (s.get('run', '').strip().split('\n')[0][:70])
+
+def find(steps, key):
+    if key.isdigit():
+        n = int(key)
+        if not 1 <= n <= len(steps): raise SystemExit('there is no step %s (1 to %d)' % (key, len(steps)))
+        return n - 1
+    hits = [i for i, s in enumerate(steps) if key.lower() in name_of(s).lower()]
+    if not hits: raise SystemExit('no step is named like "%s" (bcd-build --list shows them)' % key)
+    return hits[0]
+
+# ---------------------------------------------------------------------- what the Mac needs
+def sh(cmd):
+    try: return subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout.strip()
+    except OSError: return ''
+def has(tool):
+    if HENGE: return bool(sh('command -v %s 2>/dev/null' % tool))   # devtools' commands are not files
+    return shutil.which(tool) is not None
+
+def check_henge(work):
+    print("Henge's Mac apps terminal: " + sh('xcodebuild -version').replace('\n', ', '))
+    miss = [t for t in BREW + ['bash', 'python3', 'git', 'curl', 'xcrun'] if not has(t)]
+    if miss: print('  not here (steps that use them will fail): ' + ' '.join(miss))
+    st = os.statvfs(work); print('Free space: %d GB' % (st.f_bavail * st.f_frsize // 2**30))
+    print('  note: xcodebuild here builds, but has no archive, simulator or CocoaPods')
+    return True
+
+def check(work, fix=False):
+    if HENGE: return check_henge(work)
+    todo, ok = [], True
+    dev = sh('xcode-select -p')
+    if '.app/' not in dev:
+        apps = sorted(glob.glob('/Applications/Xcode*.app'))
+        if apps and fix:
+            subprocess.call(['sudo', 'xcode-select', '-s', apps[-1] + '/Contents/Developer']); dev = sh('xcode-select -p')
+        if '.app/' not in dev:
+            ok = False
+            todo.append('Xcode: install it in /Applications (developer.apple.com/download, or the App Store), then: sudo xcode-select -s /Applications/Xcode.app'
+                        if not apps else 'Xcode is not selected: sudo xcode-select -s %s/Contents/Developer' % apps[-1])
+    if '.app/' in dev:
+        if subprocess.call('xcodebuild -license check >/dev/null 2>&1', shell=True) != 0:
+            if fix: subprocess.call(['sudo', 'xcodebuild', '-license', 'accept'])
+            else: ok = False; todo.append("Xcode's licence is not accepted yet: sudo xcodebuild -license accept")
+        if subprocess.call('xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1', shell=True) != 0:
+            if fix: subprocess.call(['sudo', 'xcodebuild', '-runFirstLaunch'])
+            else: ok = False; todo.append("Xcode's first-launch parts: sudo xcodebuild -runFirstLaunch")
+        if not glob.glob(dev + '/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk'):
+            if fix: subprocess.call(['xcodebuild', '-downloadPlatform', 'iOS'])
+            else: ok = False; todo.append('the iPhone platform: xcodebuild -downloadPlatform iOS   (several GB)')
+        print('Xcode: ' + sh('xcodebuild -version').replace('\n', ', '))
+    brew = shutil.which('brew') or next((b for b in ('/opt/homebrew/bin/brew', '/usr/local/bin/brew') if os.path.exists(b)), None)
+    if not brew:
+        ok = False
+        todo.append('Homebrew: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
+    else:
+        os.environ['PATH'] = os.path.dirname(brew) + ':' + os.environ['PATH']
+        have = set(sh(brew + ' list --formula -1').split())
+        miss = [b for b in BREW if b not in have]
+        if miss and fix: subprocess.call([brew, 'install'] + miss); miss = []
+        if miss: ok = False; todo.append('tools from Homebrew: brew install ' + ' '.join(miss))
+    for t in ('python3', 'git', 'curl'):
+        if not has(t): ok = False; todo.append(t + ' is missing')
+    gm = os.path.join(work, '.gitmodules')
+    if os.path.exists(gm):
+        empty = [p for p in re.findall(r'path\s*=\s*(\S+)', open(gm).read())
+                 if not os.path.isdir(os.path.join(work, p)) or not os.listdir(os.path.join(work, p))]
+        if empty and fix and os.path.isdir(os.path.join(work, '.git')):
+            subprocess.call(['git', '-C', work, 'submodule', 'update', '--init', '--recursive']); empty = []
+        if empty: ok = False; todo.append('submodules not fetched (%s): git submodule update --init --recursive' % ', '.join(empty))
+    st = os.statvfs(work); free = st.f_bavail * st.f_frsize // 2**30
+    print('Free space: %d GB' % free)
+    if free < 60: todo.append('only %d GB free here; a full build uses about 60 GB' % free)
+    for t in todo: print('  needs: ' + t)
+    if ok: print('This Mac has what the build needs.')
+    elif not fix: print('Run bcd-build --setup to install these (it asks for your password where sudo is needed).')
+    return ok
+
+# ---------------------------------------------------------------------- running the steps
+class Tee:
+    def __init__(self, path): self.f = open(path, 'a', encoding='utf-8', errors='replace')
+    def say(self, s):
+        sys.stdout.write(s + '\n'); sys.stdout.flush(); self.f.write(s + '\n'); self.f.flush()
+
+def run_step(s, ctx, st, work, log, dry):
+    sid = s.get('id')
+    rec = {'outputs': {}, 'outcome': 'success', 'conclusion': 'success'}
+    k = kind(s)
+    if k == 'cache':
+        paths = [subst(ctx, p).strip() for p in s.get('with', {}).get('path', '').split('\n') if p.strip()]
+        hit = bool(paths) and all(glob.glob(os.path.join(work, os.path.expanduser(p)))
+                                  for p in paths if not p.startswith('!'))
+        rec['outputs'] = {'cache-hit': 'true' if hit else 'false'}
+        if hit: rec['outputs']['cache-matched-key'] = rec['outputs']['cache-primary-key'] = subst(ctx, s.get('with', {}).get('key', ''))
+        log.say('   cache: %s' % ('already here, kept' if hit else 'not here yet, will be built'))
+        return rec
+    if k == 'skip-uses':
+        log.say('   not needed here (%s)' % s['uses']); return rec
+    if k == 'secret':
+        log.say("   left out: needs the owner's secrets"); rec['outcome'] = rec['conclusion'] = 'skipped'; return rec
+    script = subst(ctx, s.get('run', ''))
+    env = dict(os.environ)
+    env.update(st['env'])
+    for kk, vv in s.get('env', {}).items(): env[kk] = subst(ctx, text(vv))
+    if st['path']: env['PATH'] = ':'.join(reversed(st['path'])) + ':' + env['PATH']
+    shell = s.get('shell', '')
+    if dry:
+        log.say('\n'.join('   | ' + l for l in script.rstrip().split('\n'))); return rec
+    files = {}
+    for f in ('GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'GITHUB_STATE'):
+        fd, files[f] = tempfile.mkstemp(prefix=f.lower() + '-', dir=st['temp']); os.close(fd); env[f] = files[f]
+    fd, sp = tempfile.mkstemp(suffix='.sh', dir=st['temp'])
+    with os.fdopen(fd, 'w') as fh: fh.write(script)
+    if shell in ('', 'bash'):
+        cmd = [os.path.join(HENGE, 'bin', 'bash') if HENGE else 'bash', '--noprofile', '--norc', '-eo', 'pipefail', sp] if shell == 'bash' else ['bash', '-e', sp]
+    elif shell == 'sh': cmd = ['sh', '-e', sp]
+    elif shell in ('python', 'python3'): cmd = ['python3', sp]
+    else: cmd = [x.replace('{0}', sp) for x in shell.split()]
+    t0 = time.time()
+    p = subprocess.Popen(cmd, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for line in iter(p.stdout.readline, b''): log.say(line.decode('utf-8', 'replace').rstrip('\n'))
+    code = p.wait()
+    mins = (time.time() - t0) / 60
+    if code != 0:
+        rec['outcome'] = 'failure'
+        rec['conclusion'] = 'success' if str(s.get('continue-on-error', '')).lower() == 'true' else 'failure'
+        log.say('   failed (exit %d) after %.1f min%s' % (code, mins, ', allowed to fail' if rec['conclusion'] == 'success' else ''))
+    elif mins >= 1: log.say('   done in %.1f min' % mins)
+    st['env'].update(read_kv(files['GITHUB_ENV']))
+    st['path'] += [l.strip() for l in open(files['GITHUB_PATH']).read().split('\n') if l.strip()]
+    rec['outputs'] = read_kv(files['GITHUB_OUTPUT'])
+    for f in list(files.values()) + [sp]: os.unlink(f)
+    return rec
+
+def main(argv):
+    a = {'from': None, 'to': None, 'only': None, 'skip': None}
+    flags, src, it = set(), None, iter(argv)
+    for x in it:
+        if x in ('--from', '--to', '--only', '--skip'): a[x[2:]] = next(it, None)
+        elif x in ('--list', '--dry-run', '--check', '--setup', '--no-check'): flags.add(x[2:])
+        elif x in ('-h', '--help'): print(open(__file__).read().split('\nimport ')[0].replace('#', '').strip()); return 0
+        elif x.startswith('-'): raise SystemExit('unknown option ' + x)
+        else: src = x
+    work = os.path.abspath(src or '.')
+    wf = os.path.join(work, WORKFLOW)
+    if 'check' in flags or 'setup' in flags:
+        return 0 if check(work, fix='setup' in flags) else 1
+    if not os.path.exists(wf): raise SystemExit('%s is not a BCD folder (no %s)' % (work, WORKFLOW))
+    steps = read_steps(wf)
+    if 'list' in flags:
+        for n, s in enumerate(steps, 1):
+            k = kind(s)
+            print('%4d  %s%s' % (n, name_of(s), {'run': '', 'cache': '   [cache]', 'skip-uses': '   [not needed]', 'secret': '   [left out: secrets]'}[k]))
+        return 0
+    first = find(steps, a['from']) if a['from'] else 0
+    pk = [i for i, s in enumerate(steps) if name_of(s).lower().startswith('package')]
+    last = find(steps, a['to']) if a['to'] else (pk[-1] if pk else len(steps) - 1)
+    dry = 'dry-run' in flags
+    if not dry and 'no-check' not in flags and not check(work):
+        print('Fix the above, or run with --no-check to try anyway.'); return 1
+    os.makedirs(os.path.join(work, 'build'), exist_ok=True)
+    state_file = os.path.join(work, 'build', '.bcd-build-state.json')
+    st = {'steps': {}, 'env': {}, 'path': [], 'failed': False, 'run': 1}
+    if os.path.exists(state_file) and (first > 0 or a['only']):
+        old = json.load(open(state_file)); st.update({k: old[k] for k in ('steps', 'env', 'path', 'run') if k in old})
+    elif os.path.exists(state_file): st['run'] = json.load(open(state_file)).get('run', 0) + 1
+    st['failed'] = False
+    st['temp'] = tempfile.mkdtemp(prefix='bcd-build-')
+    st['sha'] = sh('git -C "%s" rev-parse HEAD 2>/dev/null' % work)
+    for k, v in {'CI': 'true', 'GITHUB_WORKSPACE': work, 'GITHUB_REPOSITORY': os.environ.get('GITHUB_REPOSITORY', 'local/bcd'),
+                 'GITHUB_SHA': st['sha'], 'GITHUB_RUN_NUMBER': str(st['run']), 'RUNNER_OS': 'macOS', 'RUNNER_ARCH': 'ARM64',
+                 'RUNNER_TEMP': st['temp'], 'HOMEBREW_NO_AUTO_UPDATE': '1'}.items():
+        os.environ.setdefault(k, v) if k == 'GITHUB_REPOSITORY' else os.environ.__setitem__(k, v)
+    ctx = Context(st, work)
+    log = Tee(os.path.join(st['temp'] if dry else os.path.join(work, 'build'), 'bcd-build.log'))
+    log.say('== bcd-build %s: steps %d to %d of %d, in %s' % (time.strftime('%Y-%m-%d %H:%M'), first + 1, last + 1, len(steps), work))
+    only = re.compile(a['only'], re.I) if a['only'] else None
+    skipre = re.compile(a['skip'], re.I) if a['skip'] else None
+    t0, ran = time.time(), 0
+    for n in range(first, len(steps)):
+        s = steps[n]; nm = name_of(s)
+        if n > last and not (st['failed'] and re.search(r'failure\(\)', s.get('if', ''))): continue
+        if (only and not only.search(nm)) or (skipre and skipre.search(nm)): continue
+        try: go = condition(ctx, s.get('if'))
+        except ValueError as e: log.say('[%d] %s\n   cannot read its if: %s' % (n + 1, nm, e)); go = False
+        if not go:
+            if s.get('id'): st['steps'][s['id']] = {'outputs': {}, 'outcome': 'skipped', 'conclusion': 'skipped'}
+            continue
+        try: nm = subst(ctx, nm)
+        except ValueError: pass
+        log.say('[%d] %s' % (n + 1, nm))
+        try: rec = run_step(s, ctx, st, work, log, dry)
+        except ValueError as e:
+            log.say('   cannot read an expression in this step: %s' % e); rec = {'outputs': {}, 'outcome': 'failure', 'conclusion': 'failure'}
+        ran += 1
+        if s.get('id'): st['steps'][s['id']] = rec
+        if rec['conclusion'] == 'failure':
+            st['failed'] = True
+            log.say('   The build stopped here. Its output is in build/bcd-build.log; after a fix, carry on with: bcd-build --from %d' % (n + 1))
+        if not dry:
+            json.dump({k: st[k] for k in ('steps', 'env', 'path', 'run')}, open(state_file, 'w'), indent=1)
+    if dry: log.say('== %d steps would run' % ran); log.f.close()
+    shutil.rmtree(st['temp'], ignore_errors=True)
+    if dry: return 0
+    log.say('== %s after %.0f min' % ('failed' if st['failed'] else 'finished', (time.time() - t0) / 60))
+    if st['failed']: return 1
+    ipas = sorted(glob.glob(os.path.join(work, 'build-out', '*-unsigned.ipa')), key=os.path.getmtime)[-2:]
+    share = os.environ.get('HENGE_SHARED') or os.path.expanduser('~/Henge')
+    for f in ipas:
+        log.say('IPA: ' + f)
+        if os.path.ismount(share) or os.path.isdir(share):
+            try: shutil.copy(f, share); log.say('     copied to ~/Henge (Henge > Shared on the phone)')
+            except OSError as e: log.say('     not copied to ~/Henge: %s' % e)
+    if ipas: log.say('These are unsigned: sign them with the signing app before installing.')
+    return 0
+
+if __name__ == '__main__':
+    try: sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt: print('\nstopped; carry on later with bcd-build --from <step>'); sys.exit(130)

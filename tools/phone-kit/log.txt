@@ -1,0 +1,5 @@
+to-log
+in-f 1
+err-f
+in-f 2
+err-f

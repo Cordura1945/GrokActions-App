@@ -1,0 +1,914 @@
+   1  uses: actions/checkout@v4   [not needed]
+   2  Select newest Xcode
+   3  Build number
+   4  Toolchain versions
+   5  Check generated settings catalog
+   6  Check preview build cache correctness
+   7  Check the colour profiles
+   8  Check built-in recommended game settings
+   9  Check online recommended settings
+  10  Check auto-tune
+  11  Check the auto-tune log scanner's pair filter
+  12  Check GTA V Legacy GPU reset rule
+  13  Check the Start menu entries
+  14  Check the system tests
+  15  Check the host status for the system tests
+  16  Check the desktop session's guest-log mirror for the Start menu tests
+  17  Check the DirectX test programs
+  18  Check the graphics, sound, video and input tests
+  19  Check the OpenGL and Vulkan tests
+  20  Check 7-Zip (pinned source, no RAR code, the tracked programs)
+  21  Check the runtime installer (downloads, checksums, XNA, PhysX, OpenAL, DirectX June 2010)
+  22  Check the screen orientation lock
+  23  Check the foldable iPhone support
+  24  Check the native Duo interface
+  25  Check the keyboard's Done button
+  26  Check parity with the classic interface
+  27  Check Send logs to BCD
+  28  Check live log access
+  29  Check the performance trace
+  30  Check help with a game
+  31  Check shareable control layouts
+  32  Check the performance HUD
+  33  Check the session summary and the question after an unexpected close
+  34  Check screenshots with Send Log
+  35  Check Settings › Feedback
+  36  Check the recommended settings catalog
+  37  Check the background CPU limit row
+  38  Check the feedback log attachment
+  39  Check End the game now
+  40  Check the update notice
+  41  Check the memory limit notice
+  42  Check the section-backed GDI table
+  43  Check BCD's in-game layer
+  44  Check the content engine
+  45  Check GOG
+  46  Check GOG's install script
+  47  Check GOG's redistributables
+  48  Check GOG's DLC, updates and repair
+  49  Check GOG Galaxy features
+  50  Check GOG generation 1
+  51  Check Epic Games
+  52  Check Epic's cloud saves
+  53  Check BCD Host
+  54  Check Epic's masks
+  55  Check itch.io
+  56  Check itch.io's .7z reader
+  57  Check the EA store's formats
+  58  Check the EA store
+  59  Check the alpha IPA tool
+  60  Check Settings › Accounts, JIT and BCD Dock
+  61  Check the Dock's one-time install reset
+  62  Check Valve's client service for a CEG Dock start
+  63  Check the Dock's install-script registry values
+  64  Check BCD's game starts and downloads
+  65  Check altsource
+  66  Check audio downmix
+  67  Check audio wow64
+  68  Check cfg early docs
+  69  Check cfg game
+  70  Check child desktop
+  71  Check child ntdll alias
+  72  Check chromium oom exit
+  73  Check clip dedupe
+  74  Check console headless
+  75  Check control presets
+  76  Check d3d11 src
+  77  Check the Direct3D 10/11 fixes of d3d11-src.dll
+  78  Check single-level BC textures at half size
+  79  Check the fresh 64-bit DXMT set
+  80  Check d3d12 tiled
+  81  Check round 624 log lines
+  82  Check d9 upload commit
+  83  Check dns trace
+  84  Check dock path
+  85  Check dock report
+  86  Check dock friends
+  87  Check dxgi factory7
+  88  Check dxmt patch chain
+  89  Check frame generation follows one layer
+  90  Check ec conhost
+  91  Check execreq leave
+  92  Check fex arena census
+  93  Check fex keep dead loads
+  94  Check fex callret 8mb
+  95  Check fex l1 invalidate
+  96  Check filtering cap
+  97  Check fixed base guard
+  98  Check free delay
+  99  Check frontend
+ 100  Check gamepad
+ 101  Check controller profile re-read
+ 102  Check gpr store straddle
+ 103  Check hidpad
+ 104  Check image reload
+ 105  Check image retire
+ 106  Check jit dump optin
+ 107  Check jit env
+ 108  Check jit method
+ 109  Check jit enable join
+ 110  Check jit cryptex recovery
+ 111  Check jit network
+ 112  Check kmt adapter
+ 113  Check nsi network
+ 114  Check nvapi trace
+ 115  Check pad output
+ 116  Check place proof
+ 117  Check power gov
+ 118  Check rdr2 va hold
+ 119  Check readonly link
+ 120  Check runtime settings
+ 121  Check sc cef gate
+ 122  Check sc grant growth
+ 123  Check sc layout
+ 124  Check Social Club aligned 1 GB slot
+ 125  Check Social Club dead helper's V8 reservations
+ 126  Check wow census
+ 127  Check guest image tail
+ 128  Check jumbo aligned walk
+ 129  Check wow pressure release
+ 130  Check wow hold for
+ 131  Check donor browsers
+ 132  Check oversize reserve
+ 133  Check oversize virtual
+ 134  Check sc render handler
+ 135  Check sc render handler on a real helper
+ 136  Check scene batching
+ 137  Check section abort
+ 138  Check shader pack
+ 139  Check small va band
+ 140  Check stack spill
+ 141  Check stale heal owner
+ 142  Check steam games
+ 143  Check steam signin native
+ 144  Check swap diag
+ 145  Check thread create failure
+ 146  Check touch gamepad
+ 147  Check unixlib binder
+ 148  Check vcrt arm64 key
+ 149  Check vmon identity
+ 150  Check waiter read
+ 151  Check win32u zero bits
+ 152  Check window coordinates
+ 153  Check window visibility
+ 154  Check wine mono
+ 155  Check wow context
+ 156  Check wow cpu area
+ 157  Check wow sweep
+ 158  Check x18 arith
+ 159  Check the two-try store of x18
+ 160  Check cpu error diag
+ 161  Check rpc np diag
+ 162  Check dock contract
+ 163  Check dock installers
+ 164  Check the EA app installer's Dock session
+ 165  Check the Mach exception thread's checked reads
+ 166  Check the fault handlers' register-derived reads
+ 167  Check the store emulator's undecoded report
+ 168  Check the 32-bit thread stack guard
+ 169  Check the exit-time autorelease pool switches
+ 170  Check the night round's log-only diagnostics
+ 171  Check the rumble's CoreHaptics guard
+ 172  Check got diagnostics
+ 173  Check hw registry
+ 174  Check onboarding
+ 175  Check pso warm
+ 176  Check pso async
+ 177  Check pso archive
+ 178  Check replay split
+ 179  Check wine media dlls
+ 180  Check guest instruction
+ 181  Check d3d9 splitlock
+ 182  Check band census
+ 183  Check bg qos
+ 184  Check monitor cadence
+ 185  Check native unaligned
+ 186  Check srv doorbell
+ 187  Check swap coverage
+ 188  Check aux iat heal
+ 189  Check steam library
+ 190  Check steam CM transport
+ 191  Check malformed steam protobuf
+ 192  Check launch argument text
+ 193  Check the farm completeness guard
+ 194  Check FFmpeg source reuse
+ 195  Check wg-parser on libavformat (MP3/WAV/MP4)
+ 196  Check BCD's interface in the app
+ 197  Check BCD's game page
+ 198  Check BCD's library and Add a game
+ 199  Check the library's graphics API detection
+ 200  Check OpenGL (the key and everything behind it)
+ 201  Check OpenGL (the game page, the Settings note, the catalog, the lists and auto-tune)
+ 202  Check LOVE's GC64 LuaJIT substitution
+ 203  Check an async I/O completion kept for a busy thread (EA app installer)
+ 204  Check a child process's own keyed event (Control, RunOnce)
+ 205  Check Windows' command-line tools in the 64-bit system32 (Messiah)
+ 206  Check the per-game SHA extension switch (Gal*Gun 2, Hello Neighbor)
+ 207  Check Wine's zeroed mitigation policy (Glyphica, ChakraCore)
+ 208  Check the window tree's child text (message boxes of 64-bit programs)
+ 209  Check the opt-in monitor that follows a borderless window
+ 210  Check the recreated-surface census in the window tree
+ 211  Check the OpenGL frame probe
+ 212  Check the HID controller's one-minute line
+ 213  Check the PE ntdll's MSVC C++ throw diagnostic patch (applied by no step)
+ 214  Check the shell32 navigation-pane guard patch (applied by no step)
+ 215  Check the opt-in kernelbase's mitigation diagnostic (Glyphica, ChakraCore)
+ 216  Check the no-Steam-identity switch
+ 217  Check BCD's launchers and Wine Gecko
+ 218  Check the EA app's Chromium
+ 219  Check the Chromium host list (X-Plane 12)
+ 220  Check Ubisoft Connect's Chromium
+ 221  Check BCD's menus
+ 222  Check BCD's spelling
+ 223  Check BCD's touch controls
+ 224  Check BCD's file names
+ 225  Check the extra keys
+ 226  Check the BCD in-game menu items
+ 227  Check turbo and macros
+ 228  Check players
+ 229  Check radial menu
+ 230  Check aim mode, touch gestures and the Apple Pencil
+ 231  Check the gamepad model picker
+ 232  Check touch-control look
+ 233  Check gyro aim
+ 234  Check Look like this GPU
+ 235  Check BCD's Settings
+ 236  Check external drives (registrations, safety, the earlier SSD folder)
+ 237  Check the program browser's paths on external drives
+ 238  Check the in-place External SSD folder-picker fix
+ 239  Check the app sources are in the Xcode project
+ 240  Check BCD's controller hub
+ 241  Install newer bison (macOS ships an ancient 2.3)
+ 242  Install llvm (need lld/llvm-dlltool for aarch64-windows PE cross target)
+ 243  Wine submodule revision
+ 244  Check the Wine pin has the OpenGL change
+ 245  Work around wine's uncommitted arm64ec_x64_export_iat.c
+ 246  Restore native wine tools   [cache]
+ 247  Build native wine (for host-side tools: widl/wrc/wmc)
+ 248  Save native wine tools   [not needed]
+ 249  Diagnose native wine tools build
+ 250  Configure wine (build-macos, cross)
+ 251  Generate cross-tree headers and patch config.h for iOS SDK
+ 252  Diagnose wine build-macos state
+ 253  Check the WMA decoder transform
+ 254  Clone freetype 2.13.3
+ 255  Build freetype-ios
+ 256  Restore GnuTLS iOS stack   [cache]
+ 257  Build GnuTLS stack for iOS
+ 258  Verify GnuTLS iOS headers and libs
+ 259  Save GnuTLS iOS stack   [not needed]
+ 260  Restore FFmpeg iOS   [cache]
+ 261  Build FFmpeg for iOS
+ 262  Save FFmpeg iOS   [not needed]
+ 263  Restore OpenGL libraries (MoltenVK, Mesa OSMesa + Zink)   [cache]
+ 264  Build MoltenVK for iOS
+ 265  Build Mesa OSMesa + Zink for iOS
+ 266  Save OpenGL libraries   [not needed]
+ 267  Check the KosmicKrisp build routes
+ 268  Check Apple frame interpolation in KosmicKrisp
+ 269  Check Lossless Scaling in KosmicKrisp
+ 270  Restore KosmicKrisp (Mesa's Vulkan on Metal 4)   [cache]
+ 271  Build KosmicKrisp for iOS
+ 272  Save KosmicKrisp   [not needed]
+ 273  Drop a stale KosmicKrisp after a failed build
+ 274  Put the kk-retry shim in front of KosmicKrisp
+ 275  Check the shader translator (vkd3d-shader's MSL target)
+ 276  Build the shader translator for iOS
+ 277  Restore patched MoltenVK (second Vulkan library)   [cache]
+ 278  Build patched MoltenVK for iOS
+ 279  Save patched MoltenVK   [not needed]
+ 280  Drop a stale patched MoltenVK after a failed build
+ 281  Patch wine with the game text-log mirror
+ 282  Patch wine text-log mirror to ignore the [DISPLAY] log level
+ 283  Patch wine text-log mirror to mirror the Rockstar service's own files
+ 284  Patch wine text-log mirror to mirror a Ren'Py game's error files
+ 285  Patch wine text-log mirror to keep the stack trace under an exception line
+ 286  Patch wine text-log mirror to drop account names
+ 287  Patch wine text-log mirror to hide sign-in values   [left out: secrets]
+ 288  Patch wine text-log mirror with a ring of 16 lines
+ 289  Patch wine with the guest file trace
+ 290  Patch wine with the file-lookup census
+ 291  Check and patch GLOBALROOT DOS paths
+ 292  Check and patch opengl32's NULL sync
+ 293  Check and patch opt-in app-local DLL reads
+ 294  Patch wine with size queries from one fstat
+ 295  Patch wine to hide the host's version file from Windows programs
+ 296  Patch wine with the directory-listing census
+ 297  Patch wine to list a file's extended attributes once
+ 298  Check directory reads by path and per-process directory caches
+ 299  Check SetThreadIdealProcessorEx
+ 300  Check kernel writes into RWX buffers
+ 301  Check the pipe state of a unix descriptor
+ 302  Check the setupapi media loop
+ 303  Check the free space fallback
+ 304  Check the token information bounds
+ 305  Check the time zone fast path
+ 306  Check time() without the time zone query
+ 307  Check the time zone inversion test
+ 308  Check a synchronous request's completion kept for its thread
+ 309  Check the server's completion switches follow the session
+ 310  Check the Fonts registry guard
+ 311  Check the opt-in directory listing cache
+ 312  Check opt-in graphics DLL lifetime
+ 313  Check opt-in DLL preload with the D3D12 device
+ 314  Check ARM64EC allocator span geometry
+ 315  Check pool failure capacity diagnostics
+ 316  Check per-thread trampoline capacity
+ 317  Check read-only image patch diagnostics
+ 318  Check the NtProtect early store (an OldProtect inside the protected range)
+ 319  Check virtual storage device contracts
+ 320  Check paired IPA and OTA publication contracts
+ 321  Check the app's iOS 18 minimum
+ 322  Check the device gate
+ 323  Check iOS 26-only features below iOS 26
+ 324  Check system gestures during play
+ 325  Check the bundled third-party notices
+ 326  Check WoW window guard reservation contracts
+ 327  Check the session core choice (cmd.exe in aarch64-windows)
+ 328  Check JIT pool image placement contracts
+ 329  Check the guest failure-path diagnostics
+ 330  Check the [av-args] diagnostic
+ 331  Check the [rwx-fault] diagnostic
+ 332  Check JIT readiness and the debugger-less pool
+ 333  Check the JIT pool reservation and pool-floor
+ 334  Patch wine with the DNS trace
+ 335  Patch wine so the DNS wrapper refuses Valve's crash upload host (on by default)
+ 336  Patch wine d3dx9 volume textures from resources
+ 337  Patch wine xaudio2 engine callbacks (opt-in)
+ 338  Patch wine vkd3d-shader to read point as a name
+ 339  Patch wine vkd3d-shader to honour register(ps, c0)
+ 340  Patch wine vkd3d-shader to read more HLSL keywords as names
+ 341  Patch wine d3dx10/d3dx11 compile functions to write pHResult
+ 342  Patch wine d3dcompile with a failed-compile diagnostic
+ 343  Patch wine vkd3d-utils to dump a refused shader (opt-in)
+ 344  Patch wine vkd3d-shader to write a loop it cannot unroll as guarded copies (opt-in)
+ 345  Check the fx_2_0 effect writer
+ 346  Patch wine rpcrt4 named-pipe diagnostics
+ 347  Patch wine CPU-error diagnostics
+ 348  Patch wine so MessageBoxTimeout honours its timeout
+ 349  Patch wine wintrust diagnostics
+ 350  Patch wine wintrust code-signing root pin
+ 351  Patch wine mf session to keep a renderer node without a sample allocator
+ 352  Patch wine wm_reader to read compressed samples per stream
+ 353  Patch wine mfplat so a d3d9 surface buffer's copy discards its contents
+ 354  Check the Wine pull request 78 patches
+ 355  Check the wintrust code-signing root pin
+ 356  Check the 64-bit rebuild patches
+ 357  Check the rebuilt 64-bit Wine set (MADEIRA_WIN64_FRESH)
+ 358  Check the extra DLLs of an earlier run are rebuilt on request (MADEIRA_EXTRAS_REBUILD)
+ 359  Patch wine with the 64-bit [steam-api] hook
+ 360  Patch wine with fault-safe waiter diagnostics
+ 361  Patch wine with the opt-in safe orphan-lock reaper
+ 362  Patch wine with the stamped orphan-lock mode as the default
+ 363  Patch wine with the fault-safe orphan-lock reads
+ 364  Patch wine with the opt-in yield mode
+ 365  Patch wine so non-alertable sleeps can run I/O completions
+ 366  Enable opt-in overlapped I/O completion checkpoints
+ 367  Patch wine so an infinite wait on an address can re-check every second
+ 368  Patch wine so a waker unlinks a waiter before it marks it woken (32-bit ntdll)
+ 369  Patch wine with the opt-in available memory
+ 370  Check the SMC store fast path and the [rtcs] log cap
+ 371  Check and patch Vulkan for 32-bit programs
+ 372  Check undeclared calls of the unix side (no 64-bit result cut to 32)
+ 373  Build ntdll-unix
+ 374  Verify ntdll-unix exports the crypto call tables
+ 375  Check ASF and WMV
+ 376  Check the raw video converter
+ 377  Patch wineserver thread priorities (keep pthread QoS)
+ 378  Patch the wineserver's cancel_process_async (keep the async alive while it is cancelled)
+ 379  Patch the wineserver's process log
+ 380  Patch the wineserver's failed named-object opens (log)
+ 381  Check WM_TIMER fairness in the wineserver
+ 382  Check audio spatial switch
+ 383  Check games and downloads in the background
+ 384  Check audio after an interruption
+ 385  Check the audio volume
+ 386  Check the automatic audio IO buffer request
+ 387  Check the audio capture endpoint and the first audible buffer
+ 388  Check the MIDI driver
+ 389  Fetch the General MIDI sound bank
+ 390  Fetch the Japanese locale's font
+ 391  Check the Japanese locale
+ 392  Check the MIDI synthesizer against Apple's
+ 393  Check the save backups
+ 394  Check the game setup
+ 395  Check the start helper
+ 396  Check game windows cover switch
+ 397  Check D3D12 feature level 12_1 and shader model 6.7 switches
+ 398  Check D3D12 capability answers by GPU family
+ 399  Check 2D views for DXBC texture2d bindings
+ 400  Check the opt-in D3D12 pipeline library
+ 401  Check the opt-in D3D12 pipeline cached blob
+ 402  Check the Direct3D 12 dual-source blend fallback
+ 403  Check the Direct3D 12 SRC1 blend factors on later targets
+ 404  Check the external drive game scan
+ 405  Check the GOG installer name in the folder scan
+ 406  Check the image placement retry
+ 407  Check the opt-in D3D12 heap address alignment
+ 408  Check that wow64win keeps a class atom an atom
+ 409  Check the opt-in Epic host start
+ 410  Check the mip0-view diagnostic
+ 411  Build base libwineserver.a from wine/server sources
+ 412  Build wineserver
+ 413  Patch Wine's win32u Vulkan present (Windows Vulkan)
+ 414  Check and patch Wine's win32u Vulkan present (frame ring)
+ 415  Check and patch Wine's win32u Vulkan present (frame-rate limit)
+ 416  Patch Wine's win32u NtGdiEnumFonts (a face name that does not fit)
+ 417  Build win32u-unix
+ 418  Restore llvm-mingw   [cache]
+ 419  Install ninja/meson and fetch llvm-mingw
+ 420  Save llvm-mingw   [not needed]
+ 421  Restore GC64 LuaJIT (LOVE games)   [cache]
+ 422  Build the GC64 LuaJIT (LOVE games)
+ 423  Save GC64 LuaJIT (LOVE games)   [not needed]
+ 424  Check opt-in DXGI budget events
+ 425  Check opt-in DXGI any-bpp mode lists
+ 426  Build dxgi-src.dll (DXMT dxgi from source, IDXGIFactory7)
+ 427  Check opt-in small staging rings
+ 428  Build d3d11-src.dll (DXMT d3d11 from source, SwapDeviceContextState)
+ 429  Check the opt-in 64-bit Direct3D 9 (DXMT)
+ 430  Check the 64-bit fault report (d3d9-dxmt.dll)
+ 431  Check the 64-bit Direct3D 9 default (game folder scan)
+ 432  Check the 64-bit Direct3D 9 default's remembered answers
+ 433  Check the Direct3D 8 and DirectDraw routes (d3d8to9, cnc-ddraw)
+ 434  FEX submodule revision
+ 435  Restore FEX iOS build   [cache]
+ 436  Patch FEX IOS_RPM_GUARD for the system-allocator branch
+ 437  Guard FEX diagnostic probes for the iOS static-lib target
+ 438  Build FEX for iOS
+ 439  Verify FEX iOS archives
+ 440  Save FEX iOS build   [not needed]
+ 441  Restore FEX ARM64EC build   [cache]
+ 442  Build xtajit64.dll (FEX fixes, AVX opt-in)
+ 443  Save FEX ARM64EC build   [not needed]
+ 444  Restore FEX WOW64 build   [cache]
+ 445  Build xtajit.dll (WOW64, CPUID index fix)
+ 446  Save FEX WOW64 build   [not needed]
+ 447  Restore LLVM 15.0.7 iOS build   [cache]
+ 448  Build LLVM 15.0.7 for iOS (two-stage, per build/dxmt-ios/README.md)
+ 449  Verify LLVM iOS build
+ 450  Save LLVM 15.0.7 iOS build   [not needed]
+ 451  Ensure Metal compiler
+ 452  Use public Metal atomics when the compiler needs them (Xcode 27)
+ 453  Generate DXMT shader headers
+ 454  Locate Metal Shader Converter headers
+ 455  Build Madeira Dock host
+ 456  Check the Dock Steam readback
+ 457  Patch DXMT present pacing with 30/40 FPS modes
+ 458  Patch DXMT with frame generation
+ 459  Patch DXMT with GPU fault attribution
+ 460  Patch DXMT buffer->texture blits with a depth/stencil aspect
+ 461  Patch DXMT with DXIL tessellation emulation
+ 462  Patch DXMT constant buffers bound short
+ 463  Patch DXMT to realign 16-bit index ranges
+ 464  Patch DXMT vertex fetch bounds
+ 465  Patch DXMT byte-aligned vertex fetch
+ 466  Patch DXMT context state swap
+ 467  Patch DXMT CopyStructureCount without a buffer
+ 468  Patch DXMT render target views on a buffer
+ 469  Patch DXMT SRV GetDesc mip count
+ 470  Patch DXMT GS/TS draw-argument marshal loops
+ 471  Patch DXMT d3d9.customDriver
+ 472  Check DXMT layer format
+ 473  Patch DXMT layer format
+ 474  Check DXMT tiny fullscreen window
+ 475  Patch DXMT tiny fullscreen window
+ 476  Check DXMT D3D9 fullscreen extent
+ 477  Patch DXMT D3D9 fullscreen extent
+ 478  Check DXMT D3D9 index-buffer range refresh
+ 479  Patch DXMT D3D9 index-buffer range refresh
+ 480  Check DXMT D3D9 vertex-buffer range refresh
+ 481  Patch DXMT D3D9 vertex-buffer range refresh
+ 482  Patch DXMT D3D9 query park time
+ 483  Patch DXMT D3D9 texture format log
+ 484  Patch DXMT D3D9 stuck query report
+ 485  Patch DXMT D3D11 stuck query report
+ 486  Patch DXMT D3D11 event query parking
+ 487  Check DXMT D3D9 SM3 vertex interface
+ 488  Patch DXMT D3D9 SM3 vertex interface
+ 489  Patch DXMT D3D9 lock statistics
+ 490  Check DXMT mesh pipeline failures
+ 491  Patch DXMT mesh pipeline failures
+ 492  Patch DXMT UpdateSubresource on a staging buffer
+ 493  Patch DXMT swap chain rotation
+ 494  Patch DXMT opt-in x64 swapchain entries
+ 495  Patch DXMT texture size limits
+ 496  Patch DXMT view private references (opt-in)
+ 497  Check Lossless Scaling frame generation
+ 498  Check Lossless Scaling frame generation for Direct3D 12
+ 499  Patch DXMT Lossless Scaling frame generation (opt-in)
+ 500  Patch DXMT to mark the frames frame generation made
+ 501  Check DXMT fault info
+ 502  Patch DXMT fault info
+ 503  Check the D3D9 dynamic buffer rename wait
+ 504  Check the D3D9 state block elements
+ 505  Check the D3D9 fixed-function light upload
+ 506  Check the D3D9 direct map (opt-in)
+ 507  Check the DXMT switches of the 2026-11-14 merge are off by default
+ 508  Check Direct3D 11 in-process shared handles (opt-in)
+ 509  Check shader resource views report a resolved mip count
+ 510  Check DXGI swap chains through a Vulkan factory
+ 511  Check the D3D9 dynamic buffer refresh harness
+ 512  Check winemetal's weak references have their functions
+ 513  Check the upstream DXMT one-line fixes
+ 514  Check the D3D9 luminance render targets (opt-in)
+ 515  Patch airconv lean SM50 shaders
+ 516  Patch winemetal includes for the new layout
+ 517  Patch winemetal shared textures for iOS
+ 518  Patch winemetal RAM cap for 8 GB devices
+ 519  Patch airconv float experiments
+ 520  Patch airconv texture load bounds
+ 521  Patch airconv typed UAV store bounds
+ 522  Patch winemetal luminance probe
+ 523  Patch winemetal readback census
+ 524  Patch winemetal probe safe read
+ 525  Patch winemetal sampler reduction
+ 526  Patch winemetal pipeline cache warm-up
+ 527  Patch winemetal native shader-cache access
+ 528  Patch winemetal empty fragment function
+ 529  Patch winemetal impossible texture sizes
+ 530  Patch winemetal GPU error description
+ 531  Patch winemetal GPU timeline for [frame]
+ 532  Patch airconv God of War experiments
+ 533  Check airconv geometry shader input system values
+ 534  Patch airconv geometry shader input system values
+ 535  Check airconv DEC3N and UDEC3 vertex formats
+ 536  Patch airconv DEC3N and UDEC3 vertex formats
+ 537  Check airconv D3D9 point size in triangle pipelines
+ 538  Patch airconv D3D9 point size in triangle pipelines
+ 539  Check airconv geometry shader instance id
+ 540  Patch airconv geometry shader instance id
+ 541  Patch winemetal GPU trace and render-pass experiment
+ 542  Patch winemetal GPU stall watch and slow-frame trace
+ 543  Patch winemetal GPU time for 32-bit callers
+ 544  Patch winemetal lean render-pass descriptors
+ 545  Patch winemetal frame cap for the power governor
+ 546  Patch winemetal frame-time ring
+ 547  Check winemetal GL presents
+ 548  Patch winemetal GL presents
+ 549  Patch winemetal late render-pass store actions
+ 550  Patch winemetal untracked placement heaps
+ 551  Check winemetal for iOS 18 (weak cache SPI, frame generation)
+ 552  Patch winemetal weak shader-cache SPI
+ 553  Patch winemetal frame generation below iOS 26
+ 554  Check winemetal frame generation live control
+ 555  Patch winemetal frame generation live control
+ 556  Check winemetal pause while inactive
+ 557  Patch winemetal pause while inactive
+ 558  Check winemetal present-fx
+ 559  Patch winemetal present-fx
+ 560  Patch winemetal Lossless Scaling pacing
+ 561  Check the VideoToolbox frame interpolation experiment
+ 562  Check scheduler hints
+ 563  Check the drive speed test
+ 564  Check the cloud page's list of waiting saves
+ 565  Check the controller-as-keys rule for games without controller support
+ 566  Check floating sticks and the extra built-in touch layouts
+ 567  Check auto-tune's ask before trying a fix
+ 568  Check log thinning and the benchmark line
+ 569  Check the in-app explanations
+ 570  Check the experimental Amazon Games store
+ 571  Patch winemetal VideoToolbox frame interpolation (experiment, opt-in)
+ 572  Check the frames frame generation made
+ 573  Patch winemetal to count the frames frame generation made apart
+ 574  Patch wine for the opt-in x64 machine answer (i386 farm only)
+ 575  Patch wine with the exception-handler registration log (i386 farm only)
+ 576  Patch wine so the exception dispatcher reads the next handler under the lock (i386 farm only)
+ 577  Patch wine with the msvcrt init diagnostics (i386 farm only)
+ 578  Patch wine with the executable-heap flush (i386 farm only)
+ 579  Patch wine with the loader's import diagnostics (i386 farm only)
+ 580  Patch wine with the loader's missing-import line and the keyed application-folder search (i386 farm only)
+ 581  Patch wine so DirectInput's callbacks to the program restore the stack (i386 farm only)
+ 582  i386 farm revision
+ 583  Restore i386 farm   [cache]
+ 584  Build i386 farm (WoW64)
+ 585  Save i386 farm   [not needed]
+ 586  Put back the files patched for the i386 farm only (x64 machine answer)
+ 587  Build d3d9-dxmt.dll (DXMT Direct3D 9 for 64-bit games, arm64ec)
+ 588  Build d3d8to9.dll (Direct3D 8 on Direct3D 9, i386)
+ 589  Build cnc-ddraw.dll (DirectDraw replacement, i386)
+ 590  Build the fork-only smoke tests (bcd-smoke)
+ 591  Build BCD Host
+ 592  Build dxmt-ios
+ 593  Combine DXMT + LLVM into libdxmt_combined.a
+ 594  Check the opt-in ExecuteIndirect fast path, full-screen window, DXBC register spaces and the Metal census
+ 595  Check the empty fragment function and the root-signature miss log
+ 596  Check the refused-shader retry, memo and placeholder
+ 597  Check the 64-bit texture atomic rewrite
+ 598  Check the UAV texture clear to zero
+ 599  Check dxil-loop-guard
+ 600  Check the readback and dispatch traces
+ 601  Check UAV clears past the pattern cache
+ 602  Check typed buffer UAV clears
+ 603  Check the Direct3D 12 layer's millisecond count
+ 604  Check typed buffer views made outside the view lock
+ 605  Check the D3D12 sampler cache
+ 606  Check the opt-in concurrent compute encoders
+ 607  Check the cage holdback skip
+ 608  Check heap-backing mode 2
+ 609  Check D3D12 bundles
+ 610  Check D3D12 texture release after the GPU
+ 611  Check D3D12 texel-to-block copies
+ 612  Check D3D12 fixes of the 2026-11-11 round
+ 613  Check Capcom's codec notice is provided
+ 614  Check shader libraries only for pipelines in use and rectangle clears
+ 615  Check the skin-check and view-census diagnostics
+ 616  Check typed-view-shadow, vis-trace and readback-far
+ 617  Check the opt-in switches for the Sony ports' corrupted meshes
+ 618  Check that no sampler takes a lock with a thread suspended
+ 619  Check XInput pads in Windows.Gaming.Input and the input foreground
+ 620  Check hardware keyboard and mouse
+ 621  Check the shared argument ring
+ 622  Check static-cbv
+ 623  Check ucrt-x64-math
+ 624  Check app-local DLL shadow
+ 625  Check the build 580 engine fixes
+ 626  Check anonymous alias LDADDAL word emulation
+ 627  Check the build 591 engine fixes
+ 628  Check jumbo half
+ 629  Check relocation walks
+ 630  Check FEX arena reap
+ 631  Check 64-bit plain RWX memory
+ 632  Check anonymous RWX pool adjacency
+ 633  Check guard history and commit guard clear
+ 634  Check the guard neighbour pass
+ 635  Check MADEIRA_CHILD_ARGS names
+ 636  Check the size/move loop drains input
+ 637  Check 32-bit jumbo reservations
+ 638  Check 32-bit VirtualAlloc2 requests without a ceiling
+ 639  Check the narrowed stack address line
+ 640  Check alias release
+ 641  Check va-pressure gap
+ 642  Check FEX band keep
+ 643  Check .NET write-xor-execute off
+ 644  Check .NET GC region range
+ 645  Check [nt-fail] and [map-name]
+ 646  Check section-view-grow
+ 647  Check the AnyCPU .NET machine (no native ARM64 without an mscoree.dll)
+ 648  Check pool dead-range skip, small-map retry, spawn cwd
+ 649  Check session end off the boot thread
+ 650  Check QueryDisplayConfig and the virtual monitor's path
+ 651  Check the [spin] call-rate look
+ 652  Check the [spin] guest code and stack window
+ 653  Check Dock game end
+ 654  Check the Windows desktop's exit watch
+ 655  Check the OpenGL stub's empty extension list
+ 656  Check closing the Windows desktop
+ 657  Check the JIT memory request's words and log lines
+ 658  Check the night round's app text
+ 659  Check a 32-bit main program that cannot get its window
+ 660  Check [x87-int64] and the fault neighbour lines
+ 661  Check [wow-null32] and the TlsFree cross-process line
+ 662  Check the dead-thread stack release, the child-process storm ending and the system-call fault
+ 663  Check kernelbase fiber trace
+ 664  Check exclusive pairs with a logical operation
+ 665  Check wer opt-in
+ 666  Check wintypes opt-in
+ 667  Check opt-in DLLs
+ 668  Check the DxDiag provider opt-in DLL
+ 669  Check the DirectX Shader Compiler opt-in DLL
+ 670  Check the ICU opt-in DLLs
+ 671  Check the combase implicit MTA
+ 672  Check WoW64 explicit section base
+ 673  Check DXMT CopyStructureCount
+ 674  Check DXMT render target views on a buffer
+ 675  Check DXMT SRV GetDesc mip count
+ 676  Check DXMT UpdateSubresource on a staging buffer
+ 677  Check DXMT swap chain rotation
+ 678  Check DXMT texture size limits
+ 679  Check DXMT view private references
+ 680  Check DXMT D3D9 lock statistics
+ 681  Check winemetal GPU error description
+ 682  Check the not-a-Windows-program words
+ 683  Check bcrypt CBC length guard
+ 684  Check extra code page tables
+ 685  Check setupapi device node lock
+ 686  Check session switches
+ 687  Check tiny swapchain window
+ 688  Check Steam paused download restore
+ 689  Check Steam DLC
+ 690  Check Steam versions
+ 691  Check Steam Workshop
+ 692  Check Steam LAN transfer
+ 693  Check exe window
+ 694  Check the executable window's fallback below a mapping (round 669, Hogwarts Legacy)
+ 695  Check d3dx9 volume textures from resources
+ 696  Check steam_api diagnostics
+ 697  Check probe safe read
+ 698  Check quiet-log
+ 699  Check sc-native
+ 700  Check encode-batch
+ 701  Check draw-dedup
+ 702  Check rp-lean
+ 703  Check addr-scan
+ 704  Check srv-fd-reply
+ 705  Check srv-direct
+ 706  Check srv-eco-follow
+ 707  Check file-info-fstat
+ 708  Check lean-diag
+ 709  Check eco-native
+ 710  Check fps-gov
+ 711  Check power-probe
+ 712  Check ntdll-sync
+ 713  Check the executable-section switches (D2R)
+ 714  Check x18-derived base
+ 715  Check the vm-fault-wait line
+ 716  Check EA thread retirement
+ 717  Check x18 signed loads
+ 718  Check the WOW64 thread-map guard
+ 719  Check the FEX 0x82 alias
+ 720  Check WoW64 CPU module pool-only execution
+ 721  Check yield-mode
+ 722  Check sleep-kernel-apc
+ 723  Check nonblocking I/O completion delivery
+ 724  Check woa-recheck
+ 725  Check render-pass traffic
+ 726  Check FidelityFX experiments
+ 727  Check default-buffer-swap
+ 728  Check fence-poll-backoff
+ 729  Check fence-early
+ 730  Check write-buffer-immediate
+ 731  Check wow-reap
+ 732  Check the async I/O completion store into a 32-bit process
+ 733  Check the 32-bit int3 report
+ 734  Check the ILL guest-bytes report
+ 735  Check the 32-bit fault report
+ 736  Check the PAGE_WRITECOPY old protection (V8 flag freeze)
+ 737  Check the Steam launch option of a Dock start
+ 738  Check the spawn swap (Fallout 4's launcher)
+ 739  Check the stopped-thread context switch for Unity's collector (MADEIRA_CTX_FRAME)
+ 740  Check eco-prio
+ 741  Check wsex-mincore
+ 742  Check heap-untracked
+ 743  Check swap-heat
+ 744  Check the swap-mb cap
+ 745  Check helper memory
+ 746  Check wow-low-rip
+ 747  Check DXMT GS/TS marshal loops
+ 748  Check DXMT d3d9.customDriver and the GeForce 7900 GS card
+ 749  Check the MZ view check
+ 750  Check the big hint reservations
+ 751  Check the dialog code dump
+ 752  Check the pointer map for windowed games
+ 753  Check vector registers in thread contexts
+ 754  Check Windows Vulkan
+ 755  Check KosmicKrisp
+ 756  Check the kk-retry shim
+ 757  Check weak C imports (pipe2)
+ 758  Check the older-iOS runtime check
+ 759  Check the availability-warning check
+ 760  Check KosmicKrisp's opaque fds
+ 761  Check KosmicKrisp's SNORM blending
+ 762  Check KosmicKrisp's refused MSL log
+ 763  Check KosmicKrisp's multisampled storage stores
+ 764  Check KosmicKrisp's source tree follows the patch series
+ 765  Check the patched MoltenVK
+ 766  Check that a fixed view beyond the address limit is refused
+ 767  Check the 32-bit window owner
+ 768  Check the patched wow64.dll
+ 769  Check the Steam identity order
+ 770  Check the app text range by dladdr
+ 771  Check the pool window cut
+ 772  Check fex-callret-elide
+ 773  Check fex-callret-small
+ 774  Check fex-ec-ret
+ 775  Check fex-ec-bitmap-cache
+ 776  Check fex-ec-exit-lean
+ 777  Check fex-ec-exit-pool
+ 778  Check a64mini
+ 779  Check fex hot smc pages
+ 780  Check fex-alias-xlate-bounds
+ 781  Check fex-ec-ret-direct
+ 782  Check FEX host probe
+ 783  Check fex-mono-bp-unlocked-miss
+ 784  Check D3D12 helper kernels for iOS 18
+ 785  Check D3D12 build safety
+ 786  Check D3D12 command list 8
+ 787  Check D3D12 hold view lists
+ 788  Check D3D12 BC decode
+ 789  Check D3D12 attachless split
+ 790  Check D3D12 indirect expand
+ 791  Build madeira_d3d12.dll from source
+ 792  Build the Direct3D 9, 10 and 11 test programs
+ 793  Build the system test programs (x64 and x86)
+ 794  Build the runtime installer (bcd-runtimes-x64.exe)
+ 795  Build the start helper (bcd-helper-x64.exe)
+ 796  Build BCD's winebrowser.exe (three farms)
+ 797  Build 7-Zip (7zFM.exe and 7z.exe, without the RAR code)
+ 798  Build DXMT nvapi64.dll
+ 799  Build faultrep.dll
+ 800  Build d3d12core.dll
+ 801  Restore wine arm64ec build   [cache]
+ 802  Build extra Wine DLLs for arm64ec
+ 803  Check kernel32-usd.dll (tick count without a fault per call)
+ 804  Build d3d10core-src.dll and winemetal-src.dll (the fresh 64-bit DXMT set)
+ 805  Build winevulkan.dll and vulkan-1.dll (Windows Vulkan)
+ 806  Restore the rebuilt 64-bit Wine set's build trees   [cache]
+ 807  Build the rebuilt 64-bit Wine set (env.MADEIRA_WIN64_FRESH)
+ 808  Save the rebuilt 64-bit Wine set's build trees   [not needed]
+ 809  Verify the rebuilt 64-bit Wine set
+ 810  Verify Wine media reader DLLs
+ 811  Restore dxcompiler.dll (DirectX Shader Compiler, x86-64)   [cache]
+ 812  Build dxcompiler.dll and ship it as dxcompiler-optin.dll
+ 813  Save dxcompiler.dll   [not needed]
+ 814  Restore ICU (icuuc.dll and icuin.dll, ARM64EC)   [cache]
+ 815  Build ICU and ship it as icuuc-optin.dll and icuin-optin.dll
+ 816  Save ICU (icuuc.dll and icuin.dll, ARM64EC)   [not needed]
+ 817  Verify the opt-in DLLs the lists and rules name
+ 818  Save wine arm64ec build   [not needed]
+ 819  Build stand-in DLLs (d3d10, avifil32, vulkan-1)
+ 820  Verify committed PE DLLs
+ 821  Check the VC++ runtime list and the MFC switch
+ 822  Check MFC in a BCD Dock session
+ 823  Check AVX without AVX2
+ 824  Check FEX cache measurement counters
+ 825  Check LSE atomics on aliased pages
+ 826  Check the thread registry reuses ended threads' slots
+ 827  Check the Message window class per program (MADEIRA_MESSAGE_CLASS)
+ 828  Check MADEIRA_CHILD_ARGS never reaches a crash handler
+ 829  Check a later desktop window never takes the input desktop
+ 830  Check an exiting process ends with the status it chose
+ 831  Check a misaligned SWPAL inside one granule on LSE2 hosts (64-bit processes)
+ 832  Check the code and callers logged at a fatal guest fault
+ 833  Check the SRW-lock hang census for 32-bit processes
+ 834  Check MADEIRA_REAL_SUSPEND is read per session
+ 835  Check the initial working directory is decoded as UTF-8
+ 836  Check the startup parameters hold a long working directory
+ 837  Check credential-like values are redacted from logged command lines
+ 838  Check a recycled poll slot forgets its INET class
+ 839  Check set_queue_mask installs the wake masks without a driver fd
+ 840  Check the session's first process can have its own exiting flag
+ 841  Check executable aliases keep their write protection (MADEIRA_ALIAS_HONOR_PROT)
+ 842  Check the guest code dump at a call through NULL
+ 843  Check a fault a system call's __TRY answers is never a livelock
+ 844  Check the IL2CPP collector-race repair's third pass
+ 845  Check an error status reaches the app whole
+ 846  Check the stuck-wait registry gives every thread its own slot
+ 847  Fetch the VC++ runtime DLLs from Microsoft
+ 848  Check the in-app VC++ runtime download
+ 849  Check the 32-bit MFC download and its session links
+ 850  Check the prefix tarball extractor
+ 851  Check wineserver shared object alignment
+ 852  Check the rusage SDK probe
+ 853  Check wine_process_exit_code and the early VA accessors
+ 854  Check MADEIRA_ENV_LOCKED
+ 855  Check the guest stdin and stdout pipes
+ 856  Check the VC++ runtime sources and tools/fetch-vcruntime.sh
+ 857  Check SteamSession's pending jobs
+ 858  Check Steam Cloud
+ 859  Check Valve's client's remotecache.vdf
+ 860  Check Mouse-look and the game's own cursor
+ 861  Check the Steam game language
+ 862  Check the FEX arena guard
+ 863  Check the executable window handoff
+ 864  Check the executable window from the game's folder and the pool above it
+ 865  Check wintypes for programs that import the WinRT buffer API set
+ 866  Check thin reservations
+ 867  Check the address scan floor
+ 868  Check the address scan ceiling
+ 869  Check the image sync span
+ 870  Check the refused allocation's record starts clean (round 669)
+ 871  Check the WoW64 parameter allocation failure
+ 872  Check DEP options only for a WoW64 caller
+ 873  Check Steam content-server rotation
+ 874  Check Steam Cloud downloads (second fetch, other packings, what arrived)
+ 875  Check Unity windows in the emulator's arena
+ 876  Check the TLS slot in pool copies
+ 877  Check reserved-area merges keep special areas
+ 878  Check the 64-bit hook zone
+ 879  Check a program's writes into its own memory
+ 880  Check kill-reap
+ 881  Check the code-buffer merge and the policy for the program being played
+ 882  Check the FEX split-lock fast path
+ 883  Check the FEX lean call return (opt-in)
+ 884  Check the FEX exact 64-bit x87 integers (opt-in)
+ 885  Check the image low alias and the query clip
+ 886  Check the KUSER register switch
+ 887  Check the audio engine period
+ 888  Check DXMT's memory census throttle
+ 889  Check the thermal frame cap
+ 890  Check the QoS class per thread name
+ 891  Check BCD Dock's client components setup
+ 892  Check Steam for Windows (experimental)
+ 893  Check X-Plane 12's lowest graphics defaults
+ 894  Check BCD Dock's starting-screen census
+ 895  Check clipboard text paste
+ 896  Report vcruntime contents
+ 897  Verify the Windows farms are complete
+ 898  Build libmadeira_rppairing.a (Built-in StikJIT pairing)
+ 899  Verify the OpenGL pieces
+ 900  Verify the Windows Vulkan pieces
+ 901  Verify all linked archives exist
+ 902  Stage licence copies
+ 903  Stamp version 0.1.${{ steps.bn.outputs.n }}
+ 904  StikJIT interface for the runner's Swift
+ 905  Archive (unsigned)
+ 906  Verify the macdrv symbols DXMT resolves at runtime
+ 907  Check the app for weak C imports newer than its oldest iOS
+ 908  Check the app against older iOS runtimes
+ 909  Check compiler availability warnings above the app's oldest iOS
+ 910  Package Madeira and Madeira2 unsigned IPAs
+ 911  Sign for OTA install (private bucket)   [left out: secrets]
+ 912  Check the IPA reached the private bucket
+ 913  uses: actions/upload-artifact@v4   [not needed]
+ 914  Dump first build errors (on failure)

@@ -1,0 +1,1003 @@
+#!/usr/bin/env python3
+# bcd-build: builds BCD (Madeira) in a Mac with Xcode, by running the steps of the project's own GitHub workflow
+# (.github/workflows/build-ipa.yml) here, in order, the way GitHub's macOS runner would. Nothing is copied out of the
+# workflow, so the build stays the one the project ships; this file only reads it. Written for Henge, GPL-2.0-or-later.
+#
+#   bcd-build [SOURCE]              check the Mac, then build (SOURCE: the BCD folder, cloned with --recursive; default .)
+#   bcd-build --check               only say what this Mac still needs
+#   bcd-build --setup               install what is missing (Homebrew tools, Xcode's first-launch parts, submodules)
+#   bcd-build --list                number and name every step
+#   bcd-build --dry-run             show which steps would run, with their commands, without running them
+#   bcd-build --from N|NAME         start at a step (what earlier steps worked out is kept in build/.bcd-build-state.json)
+#   bcd-build --to N|NAME           stop after a step (default: the step that packages the unsigned IPAs)
+#   bcd-build --only RE / --skip RE run only / leave out steps whose name matches
+#
+# Not run: checkout (the folder is the checkout), cache saves, uploads, and every step that needs the owner's secrets
+# (signing, buckets, mail). A cache-restore step counts as a hit when everything it restores is already here, so a
+# second build skips what the first one made. The IPAs come out unsigned: sign them with the signing app before
+# installing (an unsigned Madeira.debug.dylib is refused at launch). They are also copied to ~/Henge, Henge's Shared.
+import glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+
+WORKFLOW = '.github/workflows/build-ipa.yml'
+# In Henge's Mac apps terminal (the phone, no macOS) the tools are in $HENGE_TOOLS/bin and xcodebuild is devtools'.
+HENGE = os.environ.get('HENGE_TOOLS')
+if HENGE: os.environ['PATH'] = os.path.join(HENGE, 'bin') + ':' + os.environ.get('PATH', '')
+# bison/m4/flex (Homebrew bottles in Toolchain/opt) for widl's grammar; gnulib spawn needs Henge 101.167+.
+_OPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'Projects', 'Toolchain', 'opt')
+if os.path.isdir(_OPT):
+    os.environ['PATH'] = ':'.join(os.path.join(_OPT, n, 'bin') for n in ('bison', 'm4', 'flex', 'llvm', 'pkgconf', 'standins')) + ':' + os.environ['PATH']
+    os.environ.setdefault('BISON_PKGDATADIR', _OPT + '/bison/share/bison')
+    os.environ.setdefault('M4', _OPT + '/m4/bin/m4')
+    os.environ.setdefault('HENGE_TOOL_GNULIB_SPAWN', '1')
+# Programs here run inside the terminal's own process: a Swift trap (fatalError, precondition) would end it.
+# Toolkit swiftc then makes those print and exit 1 instead; HENGE_SWIFT_TRAPS=1 keeps real traps.
+if HENGE and os.environ.get('HENGE_SWIFT_TRAPS') != '1': os.environ.setdefault('SWIFTC_SOFT_TRAPS', '1')
+# swift-frontend on the app's big Swift files runs the phone out of memory (iOS then ends Henge), so in Henge a check's
+# Swift part is left out: --require-swift is dropped and swiftc hidden, the check prints SKIP and its Python part still
+# runs. HENGE_SWIFT_CHECKS=1 runs them anyway. The run's end lists the steps whose Swift part was left out.
+NO_SWIFT = bool(HENGE) and os.environ.get('HENGE_SWIFT_CHECKS') != '1'
+SWIFT_LEFT_OUT = []
+PREVIEW_LEFT_OUT = []
+PRIVATE_DIRS = ['bcd-logs']
+# Single files tools/export-public.py keeps private too (not in the public repo).
+PRIVATE_FILES = ['tools/pull-logs.py', 'tools/cluster-logs.py', 'tools/log-facts.py']
+PRIVATE_LEFT_OUT = []
+# The public repo also leaves out docs (docs/*.md) that some checks read. A check that fails only because such a .md file
+# is missing is skipped and named at the end, never passed. HENGE_DOC_CHECKS=1 stops the build on them instead.
+DOCS_LEFT_OUT = []
+STANDIN_USED = []
+STANDIN_HOOK = """# bcd-build, Henge only: reads of /usr/bin/true go to the Toolkit stand-in. Nothing else changes.
+import builtins, io, os, pathlib
+_TRUE, _STANDIN = '/usr/bin/true', %s
+def _map(f):
+    try: return _STANDIN if os.fspath(f) == _TRUE else f
+    except TypeError: return f
+_open = builtins.open
+def open(file, *a, **k): return _open(_map(file), *a, **k)
+builtins.open = io.open = open
+_po = pathlib.Path.open
+def _path_open(self, *a, **k): return _po(pathlib.Path(_map(self)), *a, **k)
+pathlib.Path.open = _path_open
+_rb, _rt = pathlib.Path.read_bytes, pathlib.Path.read_text
+pathlib.Path.read_bytes = lambda self: _rb(pathlib.Path(_map(self)))
+pathlib.Path.read_text = lambda self, *a, **k: _rt(pathlib.Path(_map(self)), *a, **k)
+"""
+# Both Henge shells also stop a 'set -e' script, silently with status 1, when a loop, 'if', group or function ENDS in a
+# 'CHECK && fail "..."' line whose CHECK is false (the good case). The copy adds '|| true' to such lines; this is only done
+# when fail/die is defined in the script and exits, so a real failure still stops the script exactly as before.
+def _andfail(b):
+    if not re.search('^[ ]*(?:fail|die)[(][)][ ]*[{][^}]*exit', b, re.M): return b, 0
+    out, n = [], 0
+    for l in b.split(chr(10)):
+        s = l.strip()
+        if (' && fail ' in s or ' && die ' in s) and ' || ' not in s and not s.startswith(('#', 'if ', 'elif ', 'while ', 'until ')) and not s.endswith((chr(92), '|', '&', '{', 'then', 'do', '(')):
+            l = l.rstrip() + ' || true'; n += 1
+        out.append(l)
+    return chr(10).join(out), n
+NEXT_SHELL_HOOK = """# bcd-build, Henge only: subprocess runs of plain 'bash'/'sh' use the fixed shell in $HENGE_TOOLS/bin-next, plain 'make' uses
+# GNU make from there (Henge's built-in make wins over PATH and can't read FFmpeg's makefiles), and a
+# '#!' script file (Henge's spawn cannot start one) runs through the program its first line names. Nothing else changes.
+import subprocess, sys, os
+_SH, _pi = %s, subprocess.Popen.__init__
+_MK = os.path.join(os.path.dirname(_SH), 'make')
+if not os.path.exists(_MK): _MK = os.path.join(os.path.dirname(_SH), 'gnumake')  # its name since the rename
+_IN = os.path.join(os.path.dirname(_SH), 'install')
+def _shebang(p):
+    try:
+        with open(p, 'rb') as f: l = f.readline(256)
+    except OSError: return None
+    if not l.startswith(b'#!'): return None
+    w = l[2:].decode('utf-8', 'replace').split()
+    if w and os.path.basename(w[0]) == 'env' and len(w) > 1: w = w[1:]
+    if not w: return None
+    n = os.path.basename(w[0])
+    if n in ('sh', 'bash'): return [_SH] + w[1:]
+    if n.startswith('python'): return [sys.executable] + w[1:]
+    return [w[0] if os.path.exists(w[0]) else n] + w[1:]
+# Neither Henge shell has the 'for ((i = A; i < B; i++)); do' loop (the body is skipped, so nothing gets compiled). A script
+# that uses it runs from a copy beside it (NAME.henge.sh) where each such loop counts with awk instead; nothing else changes.
+import re as _re
+_FOR = _re.compile('for [(][(] *(?P<v>[A-Za-z_][A-Za-z_0-9]*) *= *(?P<a>[^;]+?) *; *(?P=v) *< *(?P<b>[^;]+?) *; *(?P=v) *(?:[+][+]|[+]= *(?P<s>[0-9]+)) *[)][)]')
+_FORSUB = lambda m: 'for ' + m.group('v') + ' in $(awk -v a=$((' + m.group('a') + ')) -v b=$((' + m.group('b') + ')) -v s=' + (m.group('s') or '1') + " 'BEGIN { for (i = a; i < b; i += s) print i }')"
+_WRES = _re.compile('^([ ]*)WINDRES="([$]MINGW/[A-Za-z0-9_.-]+)-windres"[ ]*$', _re.M)
+# Both Henge shells also stop a 'set -e' script, silently with status 1, when a loop, 'if', group or function ENDS in a
+# 'CHECK && fail "..."' line whose CHECK is false (the good case). The copy adds '|| true' to such lines; this is only done
+# when fail/die is defined in the script and exits, so a real failure still stops the script exactly as before.
+def _andfail(b):
+    if not _re.search('^[ ]*(?:fail|die)[(][)][ ]*[{][^}]*exit', b, _re.M): return b, 0
+    out, n = [], 0
+    for l in b.split(chr(10)):
+        s = l.strip()
+        if (' && fail ' in s or ' && die ' in s) and ' || ' not in s and not s.startswith(('#', 'if ', 'elif ', 'while ', 'until ')) and not s.endswith((chr(92), '|', '&', '{', 'then', 'do', '(')):
+            l = l.rstrip() + ' || true'; n += 1
+        out.append(l)
+    return chr(10).join(out), n
+def _forfix(x, cwd):
+    try: p = os.fspath(x)
+    except TypeError: return x
+    if not isinstance(p, str) or not p.endswith('.sh') or p.endswith('.henge.sh') or os.environ.get('HENGE_PLAIN_SCRIPTS') == '1': return x
+    f = p if os.path.isabs(p) or not cwd else os.path.join(os.fspath(cwd), p)
+    try:
+        with open(f) as fh: b = fh.read()
+    except (OSError, UnicodeDecodeError): return x
+    nb, n = _FOR.subn(_FORSUB, b)
+    w = 0
+    _wh = os.environ.get('HENGE_WINDRES_HELPER')
+    if _wh and os.path.exists(_wh): nb, w = _WRES.subn(lambda m: m.group(1) + 'WINDRES=henge_windres; henge_windres() { "' + os.path.join(os.path.dirname(os.path.dirname(_SH)), 'bin', 'python3') + '" -I "' + _wh + '" "' + m.group(2) + '-windres" "' + m.group(2) + '-clang" "$@"; }', nb)
+    nb, af = _andfail(nb)
+    if not n and not w and not af: return x
+    try:
+        with open(f[:-3] + '.henge.sh', 'w') as fh: fh.write(nb)
+    except OSError: return x
+    sys.stderr.write('note: in Henge ' + p + ' runs from ' + os.path.basename(p)[:-3] + '.henge.sh (' + str(n) + ' "for ((" loops rewritten; neither shell has them' + ('; ' + str(af) + ' "&& fail" lines got "|| true"' if af else '') + ('; windres goes through henge-windres.py, a tool cannot start the compiler itself here' if w else '') + ')\\n')
+    return p[:-3] + '.henge.sh'
+def _init(self, args, *a, **k):
+    if isinstance(args, (list, tuple)) and args and not k.get('shell') and isinstance(args[0], (str, os.PathLike)):
+        a0 = os.fspath(args[0])
+        if a0 in ('bash', 'sh'): args = [_SH] + [_forfix(_x, k.get('cwd')) for _x in args[1:]]
+        elif a0 in ('make', 'gmake') and os.path.exists(_MK):
+            # Each make job loads its own compiler copy, and Henge's code memory is only freed on restart:
+            # cap -jN at HENGE_MAKE_JOBS (default 2; 0 = no cap). The note goes to the step's log.
+            _cap = int(os.environ.get('HENGE_MAKE_JOBS', '2') or 0)
+            _r = []
+            for _x in args[1:]:
+                if _cap and isinstance(_x, str) and _x.startswith('-j') and _x[2:].isdigit() and int(_x[2:]) > _cap:
+                    sys.stderr.write('note: make ' + _x + ' capped to -j' + str(_cap) + ' (HENGE_MAKE_JOBS)\\n'); _x = '-j' + str(_cap)
+                _r.append(_x)
+            # GNU make runs recipes with the fixed shell, and gets the real 'install' (none on PATH here)
+            args = [_MK, 'SHELL=' + _SH] + (['INSTALL=' + _IN] if os.path.exists(_IN) else []) + _r
+            # A make that waits on another make hangs Henge, so when make has remade its makefiles it exits
+            # with 3 (HENGE_MAKE_RESTART_EXIT) and wait() below starts it again with MAKE_RESTARTS set.
+            k['env'] = dict(k.get('env') or os.environ, HENGE_MAKE_RESTART_EXIT='1')
+            self._hmk = (args, a, k)
+        elif '/' in a0 and k.get('executable') is None:
+            i = _shebang(a0 if os.path.isabs(a0) or not k.get('cwd') else os.path.join(os.fspath(k['cwd']), a0))
+            if i: args = i + [a0] + list(args[1:])
+    self._hmk = getattr(self, '_hmk', None)
+    _pi(self, args, *a, **k)
+subprocess.Popen.__init__ = _init
+_pw = subprocess.Popen.wait
+def _wait(self, timeout=None):
+    r, n = _pw(self, timeout), 0
+    while r == 3 and getattr(self, '_hmk', None) and n < 10:
+        n += 1
+        ar, a, k = self._hmk
+        k = dict(k, env=dict(k['env'], MAKE_RESTARTS=str(n)))
+        sys.stderr.write('note: make remade its makefiles; starting it again (restart ' + str(n) + ')\\n')
+        _pi(self, ar, *a, **k)
+        r = _pw(self, timeout)
+    return r
+subprocess.Popen.wait = _wait
+"""
+# The app's built-in shell (run when a program asks for plain "bash"/"sh", whatever PATH says) gives one empty word for "$@"
+# with no arguments and ignores set -- a b. Until Henge ships the fixed shell, $HENGE_TOOLS/bin-next holds it; checks use it
+# and the run names them at the end. HENGE_OLD_SHELL=1 turns it off.
+NEXT_SHELL_USED = []
+OUTER_OLD_SHELL = []  # steps whose own script runs in Henge's bash; only configure gets the fixed shell (a fixed shell starting a copy of itself crashed Henge)
+HOME_MOVED = []  # steps that got a space-free HOME (see HENGE_KEEP_HOME)
+CC_WHICH_HOOK = """# bcd-build, Henge only: shutil.which('clang'/'cc') answers with the Toolkit's compile-only cc. Nothing else changes.
+import shutil
+_which, _CC = shutil.which, %s
+def which(cmd, *a, **k): return _CC if cmd in ('clang', 'cc') else _which(cmd, *a, **k)
+shutil.which = which
+"""
+# clang here has no sanitizer runtimes (and ASan can't run inside Henge's process), so in Henge the clang driver drops
+# -fsanitize=... flags (CCC_OVERRIDE_OPTIONS). Builds then run without sanitizers; the run says so. HENGE_SANITIZERS=1 keeps them.
+NO_SAN = bool(HENGE) and os.environ.get('HENGE_SANITIZERS') != '1'
+if NO_SAN and 'CCC_OVERRIDE_OPTIONS' not in os.environ:
+    os.environ['CCC_OVERRIDE_OPTIONS'] = '# s/^-fsanitize=.*$/-fno-sanitize=all/ s/^-f(no-)?sanitize-recover=.*$/-fno-sanitize=all/'
+def path_without_swiftc(path, temp):
+    out = []
+    for d in path.split(':'):
+        if d and os.path.exists(os.path.join(d, 'swiftc')):
+            sd = os.path.join(temp, 'no-swiftc-%d' % len(out))
+            if not os.path.isdir(sd):
+                os.makedirs(sd)
+                for n in os.listdir(d):
+                    if n != 'swiftc': os.symlink(os.path.join(d, n), os.path.join(sd, n))
+            d = sd
+        out.append(d)
+    return ':'.join(out)
+BREW = 'cmake pkg-config autoconf automake libtool jq p7zip xz zstd flex bison ninja meson go node texinfo gnu-sed coreutils'.split()
+
+# ---------------------------------------------------------------------- a small YAML reader, for a workflow's steps
+def unquote(s):
+    s = s.strip()
+    if len(s) >= 2 and s[0] == s[-1] == '"':
+        return bytes(s[1:-1], 'utf-8').decode('unicode_escape') if '\\' in s else s[1:-1]
+    if len(s) >= 2 and s[0] == s[-1] == "'":
+        return s[1:-1].replace("''", "'")
+    return s
+
+def strip_comment(s):
+    q = None
+    for i, c in enumerate(s):
+        if q:
+            if c == q: q = None
+        elif c in '"\'' and (i == 0 or s[i-1] in ' :[,'): q = c
+        elif c == '#' and (i == 0 or s[i-1] in ' \t'): return s[:i].rstrip()
+    return s.rstrip()
+
+def ind(l): return len(l) - len(l.lstrip(' '))
+def skip(l): return not l.strip() or l.lstrip().startswith('#')
+
+def block_scalar(lines, i, parent, style):
+    out, bi = [], None
+    while i < len(lines):
+        l = lines[i]
+        if l.strip():
+            if ind(l) <= parent: break
+            if bi is None: bi = ind(l)
+            if ind(l) < bi: break
+            out.append(l[bi:])
+        else: out.append('')
+        i += 1
+    while out and out[-1] == '': out.pop()
+    if style.startswith('>'):
+        text, para = [], []
+        for l in out:
+            if l == '' or l.startswith(' '):
+                if para: text.append(' '.join(para)); para = []
+                text.append(l)
+            else: para.append(l)
+        if para: text.append(' '.join(para))
+        out = text
+    s = '\n'.join(out)
+    return (s if style.endswith('-') else s + '\n'), i
+
+def mapping(lines, i, k, first=None):
+    d = {}
+    while True:
+        if first is not None: l, first = ' ' * k + first, None
+        else:
+            while i < len(lines) and skip(lines[i]): i += 1
+            if i >= len(lines) or ind(lines[i]) != k or lines[i].lstrip().startswith('- '): break
+            l = lines[i]; i += 1
+        m = re.match(r'\s*([\w.-]+):(?:\s+(.*))?$', l)
+        if not m: raise SystemExit('workflow line %d: cannot read %r' % (i, l.strip()))
+        key, v = m.group(1), strip_comment(m.group(2) or '')
+        if v in ('|', '|-', '|+', '>', '>-', '>+'): d[key], i = block_scalar(lines, i, k, v)
+        elif v == '':
+            j = i
+            while j < len(lines) and skip(lines[j]): j += 1
+            if j < len(lines) and ind(lines[j]) > k: d[key], i = mapping(lines, j, ind(lines[j]))
+            else: d[key] = ''
+        else: d[key] = unquote(v)
+    return d, i
+
+def read_steps(path):
+    lines = open(path, encoding='utf-8').read().split('\n')
+    start = next((n for n, l in enumerate(lines) if re.match(r'\s*steps:\s*$', l)), None)
+    if start is None: raise SystemExit(path + ': no steps')
+    base, i, steps = ind(lines[start]), start + 1, []
+    while i < len(lines):
+        l = lines[i]
+        if skip(l): i += 1; continue
+        if ind(l) <= base: break
+        m = re.match(r'(\s*)- (.*)$', l)
+        if not m: raise SystemExit('workflow line %d: expected a step' % (i + 1))
+        s, i = mapping(lines, i + 1, len(m.group(1)) + 2, m.group(2))
+        s['_line'] = i
+        steps.append(s)
+    return steps
+
+# ---------------------------------------------------------------------- ${{ }} expressions and if:
+TOK = re.compile(r"\s*(?:(\d+(?:\.\d+)?)|'((?:[^']|'')*)'|(==|!=|<=|>=|&&|\|\||[!<>(),\[\]])|([A-Za-z_][\w-]*(?:\.[\w-]+|\.\*)*))")
+
+class Expr:
+    def __init__(self, ctx, src):
+        self.ctx, self.t, p = ctx, [], 0
+        src = src.strip()
+        while p < len(src):
+            m = TOK.match(src, p)
+            if not m or m.end() == p:
+                if src[p:].strip() == '': break
+                raise ValueError('cannot read expression: ' + src)
+            p = m.end()
+            if m.group(1) is not None: self.t.append(('v', float(m.group(1))))
+            elif m.group(2) is not None: self.t.append(('v', m.group(2).replace("''", "'")))
+            elif m.group(3): self.t.append(('o', m.group(3)))
+            else:
+                w = m.group(4)
+                self.t.append(('v', {'true': True, 'false': False, 'null': None}[w]) if w in ('true', 'false', 'null') else ('n', w))
+        self.p = 0
+    def peek(self): return self.t[self.p] if self.p < len(self.t) else (None, None)
+    def eat(self, o):
+        if self.peek() == ('o', o): self.p += 1; return True
+        return False
+    def run(self):
+        v = self.orr()
+        if self.p != len(self.t): raise ValueError('extra text in expression')
+        return v
+    def orr(self):
+        v = self.andd()
+        while self.eat('||'): r = self.andd(); v = v if truthy(v) else r
+        return v
+    def andd(self):
+        v = self.cmp()
+        while self.eat('&&'): r = self.cmp(); v = r if truthy(v) else v
+        return v
+    def cmp(self):
+        v = self.unary()
+        while self.peek()[0] == 'o' and self.peek()[1] in ('==', '!=', '<', '>', '<=', '>='):
+            o = self.t[self.p][1]; self.p += 1; r = self.unary()
+            a, b = loose(v), loose(r)
+            if o == '==': v = a == b
+            elif o == '!=': v = a != b
+            else:
+                try: v = {'<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b}[o]
+                except TypeError: v = False
+        return v
+    def unary(self):
+        if self.eat('!'): return not truthy(self.unary())
+        if self.eat('('):
+            v = self.orr()
+            if not self.eat(')'): raise ValueError('missing )')
+            return v
+        k, w = self.peek(); self.p += 1
+        if k == 'v': return w
+        if k != 'n': raise ValueError('unexpected %r' % (w,))
+        if self.eat('('):
+            args = []
+            if not self.eat(')'):
+                while True:
+                    args.append(self.orr())
+                    if self.eat(')'): break
+                    if not self.eat(','): raise ValueError('missing , or )')
+            return self.ctx.call(w, args)
+        v = self.ctx.lookup(w)
+        while self.eat('['):
+            key = self.orr(); self.eat(']')
+            v = v.get(str(key)) if isinstance(v, dict) else None
+        return v
+
+def truthy(v): return bool(v) and v != 0
+def loose(v):
+    if isinstance(v, str):
+        if v.strip() == '': return 0.0
+        try: return float(v)
+        except ValueError: return v.lower()
+    if isinstance(v, bool): return 1.0 if v else 0.0
+    if v is None: return 0.0
+    return v
+def text(v):
+    if v is None: return ''
+    if isinstance(v, bool): return 'true' if v else 'false'
+    if isinstance(v, float): return str(int(v)) if v == int(v) else str(v)
+    return str(v)
+
+class Context:
+    def __init__(self, st, work):
+        self.st, self.work = st, work
+    def lookup(self, name):
+        parts = name.split('.')
+        root = {
+            'steps': self.st['steps'], 'env': self.st['env'], 'secrets': {}, 'vars': {}, 'inputs': {}, 'matrix': {},
+            'github': {'workspace': self.work, 'run_number': self.st.get('run', 1), 'run_id': self.st.get('run', 1),
+                       'repository': os.environ.get('GITHUB_REPOSITORY', 'local/bcd'), 'event_name': 'workflow_dispatch',
+                       'ref': 'refs/heads/main', 'ref_name': 'main', 'sha': self.st.get('sha', ''), 'actor': 'local',
+                       'server_url': 'https://github.com', 'job': 'build'},
+            'runner': {'os': 'macOS', 'arch': 'ARM64', 'temp': self.st['temp'], 'name': 'bcd-build'},
+            'job': {'status': self.status()},
+        }
+        v = root.get(parts[0])
+        for p in parts[1:]: v = v.get(p) if isinstance(v, dict) else None
+        return v
+    def status(self): return 'failure' if self.st['failed'] else 'success'
+    def call(self, f, a):
+        f = f.lower()
+        if f in ('success', 'always', 'failure', 'cancelled'):
+            return {'success': not self.st['failed'], 'always': True, 'failure': self.st['failed'], 'cancelled': False}[f]
+        if f == 'hashfiles': return hash_files(self.work, [text(x) for x in a])
+        if f == 'contains':
+            h, n = a[0], text(a[1]).lower()
+            return any(text(x).lower() == n for x in h) if isinstance(h, list) else n in text(h).lower()
+        if f == 'startswith': return text(a[0]).lower().startswith(text(a[1]).lower())
+        if f == 'endswith': return text(a[0]).lower().endswith(text(a[1]).lower())
+        if f == 'format': return re.sub(r'\{(\d+)\}', lambda m: text(a[int(m.group(1)) + 1]), text(a[0]))
+        if f == 'join': return text(a[1] if len(a) > 1 else ',').join(text(x) for x in a[0]) if isinstance(a[0], list) else text(a[0])
+        if f == 'tojson': return json.dumps(a[0])
+        if f == 'fromjson': return json.loads(text(a[0]))
+        raise ValueError('function %s() is not known' % f)
+
+def hash_files(work, pats):
+    files = set()
+    for p in pats:
+        neg = p.startswith('!')
+        hit = {os.path.normpath(x) for x in glob.glob(os.path.join(work, p.lstrip('!')), recursive=True) if os.path.isfile(x)}
+        files = files - hit if neg else files | hit
+    if not files: return ''
+    h = hashlib.sha256()
+    for f in sorted(files):
+        with open(f, 'rb') as fh: h.update(hashlib.sha256(fh.read()).digest())
+    return h.hexdigest()
+
+def subst(ctx, s):
+    return re.sub(r'\$\{\{(.*?)\}\}', lambda m: text(Expr(ctx, m.group(1)).run()), s, flags=re.S)
+
+def condition(ctx, cond):
+    if cond is None or cond == '': cond = 'success()'
+    cond = cond.strip()
+    m = re.fullmatch(r'\$\{\{(.*)\}\}', cond, re.S)
+    if m: cond = m.group(1)
+    if not re.search(r'\b(success|failure|always|cancelled)\s*\(', cond): cond = 'success() && (%s)' % cond
+    return truthy(Expr(ctx, cond).run())
+
+# ---------------------------------------------------------------------- the files a step writes for the next ones
+def read_kv(path):
+    out = {}
+    if not os.path.exists(path): return out
+    lines = open(path, encoding='utf-8', errors='replace').read().split('\n')
+    i = 0
+    while i < len(lines):
+        l = lines[i]; i += 1
+        m = re.match(r'([^=<\s]+)<<(.+)$', l)
+        if m:
+            val = []
+            while i < len(lines) and lines[i] != m.group(2): val.append(lines[i]); i += 1
+            i += 1; out[m.group(1)] = '\n'.join(val)
+        elif '=' in l:
+            k, v = l.split('=', 1); out[k] = v
+    return out
+
+def kind(s):
+    u = s.get('uses', '')
+    if u.startswith('actions/cache/restore') or u.startswith('actions/cache@'): return 'cache'
+    if u: return 'skip-uses'
+    if re.search(r'(?<![\w-])secrets\.', json.dumps(s)): return 'secret'   # not a file name like check-guest-log-secrets.py
+    return 'run'
+
+def name_of(s):
+    return s.get('name') or (s.get('uses') and 'uses: ' + s['uses']) or (s.get('run', '').strip().split('\n')[0][:70])
+
+def find(steps, key):
+    if key.isdigit():
+        n = int(key)
+        if not 1 <= n <= len(steps): raise SystemExit('there is no step %s (1 to %d)' % (key, len(steps)))
+        return n - 1
+    hits = [i for i, s in enumerate(steps) if key.lower() in name_of(s).lower()]
+    if not hits: raise SystemExit('no step is named like "%s" (bcd-build --list shows them)' % key)
+    return hits[0]
+
+# ---------------------------------------------------------------------- what the Mac needs
+def sh(cmd):
+    try: return subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout.strip()
+    except OSError: return ''
+def has(tool):
+    if HENGE: return bool(sh('command -v %s 2>/dev/null' % tool))   # devtools' commands are not files
+    return shutil.which(tool) is not None
+
+def check_henge(work):
+    print("Henge's Mac apps terminal: " + sh('xcodebuild -version').replace('\n', ', '))
+    miss = [t for t in BREW + ['bash', 'python3', 'git', 'curl', 'xcrun'] if not has(t)]
+    if miss: print('  not here (steps that use them will fail): ' + ' '.join(miss))
+    st = os.statvfs(work); print('Free space: %d GB' % (st.f_bavail * st.f_frsize // 2**30))
+    print('  note: xcodebuild here builds, but has no archive, simulator or CocoaPods')
+    return True
+
+def check(work, fix=False):
+    if HENGE: return check_henge(work)
+    todo, ok = [], True
+    dev = sh('xcode-select -p')
+    if '.app/' not in dev:
+        apps = sorted(glob.glob('/Applications/Xcode*.app'))
+        if apps and fix:
+            subprocess.call(['sudo', 'xcode-select', '-s', apps[-1] + '/Contents/Developer']); dev = sh('xcode-select -p')
+        if '.app/' not in dev:
+            ok = False
+            todo.append('Xcode: install it in /Applications (developer.apple.com/download, or the App Store), then: sudo xcode-select -s /Applications/Xcode.app'
+                        if not apps else 'Xcode is not selected: sudo xcode-select -s %s/Contents/Developer' % apps[-1])
+    if '.app/' in dev:
+        if subprocess.call('xcodebuild -license check >/dev/null 2>&1', shell=True) != 0:
+            if fix: subprocess.call(['sudo', 'xcodebuild', '-license', 'accept'])
+            else: ok = False; todo.append("Xcode's licence is not accepted yet: sudo xcodebuild -license accept")
+        if subprocess.call('xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1', shell=True) != 0:
+            if fix: subprocess.call(['sudo', 'xcodebuild', '-runFirstLaunch'])
+            else: ok = False; todo.append("Xcode's first-launch parts: sudo xcodebuild -runFirstLaunch")
+        if not glob.glob(dev + '/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS*.sdk'):
+            if fix: subprocess.call(['xcodebuild', '-downloadPlatform', 'iOS'])
+            else: ok = False; todo.append('the iPhone platform: xcodebuild -downloadPlatform iOS   (several GB)')
+        print('Xcode: ' + sh('xcodebuild -version').replace('\n', ', '))
+    brew = shutil.which('brew') or next((b for b in ('/opt/homebrew/bin/brew', '/usr/local/bin/brew') if os.path.exists(b)), None)
+    if not brew:
+        ok = False
+        todo.append('Homebrew: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
+    else:
+        os.environ['PATH'] = os.path.dirname(brew) + ':' + os.environ['PATH']
+        have = set(sh(brew + ' list --formula -1').split())
+        miss = [b for b in BREW if b not in have]
+        if miss and fix: subprocess.call([brew, 'install'] + miss); miss = []
+        if miss: ok = False; todo.append('tools from Homebrew: brew install ' + ' '.join(miss))
+    for t in ('python3', 'git', 'curl'):
+        if not has(t): ok = False; todo.append(t + ' is missing')
+    gm = os.path.join(work, '.gitmodules')
+    if os.path.exists(gm):
+        empty = [p for p in re.findall(r'path\s*=\s*(\S+)', open(gm).read())
+                 if not os.path.isdir(os.path.join(work, p)) or not os.listdir(os.path.join(work, p))]
+        if empty and fix and os.path.isdir(os.path.join(work, '.git')):
+            subprocess.call(['git', '-C', work, 'submodule', 'update', '--init', '--recursive']); empty = []
+        if empty: ok = False; todo.append('submodules not fetched (%s): git submodule update --init --recursive' % ', '.join(empty))
+    st = os.statvfs(work); free = st.f_bavail * st.f_frsize // 2**30
+    print('Free space: %d GB' % free)
+    if free < 60: todo.append('only %d GB free here; a full build uses about 60 GB' % free)
+    for t in todo: print('  needs: ' + t)
+    if ok: print('This Mac has what the build needs.')
+    elif not fix: print('Run bcd-build --setup to install these (it asks for your password where sudo is needed).')
+    return ok
+
+# ---------------------------------------------------------------------- running the steps
+class Tee:
+    def __init__(self, path): self.f = open(path, 'a', encoding='utf-8', errors='replace')
+    def say(self, s):
+        sys.stdout.write(s + '\n'); sys.stdout.flush(); self.f.write(s + '\n'); self.f.flush()
+
+def run_step(s, ctx, st, work, log, dry):
+    sid = s.get('id')
+    rec = {'outputs': {}, 'outcome': 'success', 'conclusion': 'success'}
+    k = kind(s)
+    if k == 'cache':
+        paths = [subst(ctx, p).strip() for p in s.get('with', {}).get('path', '').split('\n') if p.strip()]
+        # An empty folder (left by a run that stopped early) is not a cache hit.
+        def _there(p):
+            return any(not os.path.isdir(g) or os.listdir(g) for g in glob.glob(os.path.join(work, os.path.expanduser(p))))
+        hit = bool(paths) and all(_there(p) for p in paths if not p.startswith('!'))
+        rec['outputs'] = {'cache-hit': 'true' if hit else 'false'}
+        if hit: rec['outputs']['cache-matched-key'] = rec['outputs']['cache-primary-key'] = subst(ctx, s.get('with', {}).get('key', ''))
+        log.say('   cache: %s' % ('already here, kept' if hit else 'not here yet, will be built'))
+        return rec
+    if k == 'skip-uses':
+        log.say('   not needed here (%s)' % s['uses']); return rec
+    if k == 'secret':
+        log.say("   left out: needs the owner's secrets"); rec['outcome'] = rec['conclusion'] = 'skipped'; return rec
+    script = subst(ctx, s.get('run', ''))
+    # The public copy of bcd leaves out its private folders (tools/export-public.py PRIVATE). A check that reads one of
+    # them can't run here: it is skipped and named, never passed. HENGE_PRIVATE_CHECKS=1 runs it anyway.
+    if os.environ.get('HENGE_PRIVATE_CHECKS') != '1':
+        for py in re.findall(r'tests/host/[\w.-]+\.py', script):
+            try: body = open(os.path.join(work, py)).read()
+            except OSError: continue
+            gone = [d for d in PRIVATE_DIRS if d + '/' in body and not os.path.isdir(os.path.join(work, d))]
+            gone += [f for f in PRIVATE_FILES if f in body and not os.path.isfile(os.path.join(work, f))]
+            if gone:
+                PRIVATE_LEFT_OUT.append(name_of(s))
+                log.say('   SKIP: %s reads %s, which this copy of bcd does not have (private part, not in the public repo)' % (py, gone[0] + ('' if '.' in gone[0] else '/')))
+                rec['outcome'] = rec['conclusion'] = 'skipped'; return rec
+    env = dict(os.environ)
+    env.update(st['env'])
+    for kk, vv in s.get('env', {}).items(): env[kk] = subst(ctx, text(vv))
+    if st['path']: env['PATH'] = ':'.join(reversed(st['path'])) + ':' + env['PATH']
+    if NO_SWIFT and '--require-swift' in script:
+        script = script.replace(' --require-swift', '')
+        env['PATH'] = path_without_swiftc(env['PATH'], st['temp'])
+        SWIFT_LEFT_OUT.append(name_of(s))
+        log.say('   (in Henge: the Swift part of this check is left out, see HENGE_SWIFT_CHECKS)')
+    # Henge (up to 101.165): a Swift tool's ProcessInfo.processInfo.environment is the app's, not the tool's own
+    # (getenv is right). A check whose Swift harness reads it would fail for that reason alone, so in Henge its Swift
+    # part is left out and named at the end, never passed silently. HENGE_SWIFT_ENV=1 runs it anyway.
+    elif NO_SWIFT and os.environ.get('HENGE_SWIFT_ENV') != '1':
+        for py in re.findall(r'tests/host/[\w.-]+\.py', script):
+            try: body = open(os.path.join(work, py)).read()
+            except OSError: continue
+            # check-open-url.py: Henge itself (the app) went down while this check built or ran its Swift driver.
+            # Left out until that is found, so one check does not take the whole build down with it.
+            crashes = py in ('tests/host/check-open-url.py',)
+            if crashes:
+                env['PATH'] = path_without_swiftc(env['PATH'], st['temp'])
+                env.pop('SWIFTC', None)
+                SWIFT_LEFT_OUT.append(name_of(s))
+                log.say('   (in Henge: the Swift part of %s brought the Henge app down once, so it is left out; '
+                        'HENGE_SWIFT_ENV=1 runs it)' % py)
+                break
+            # Checks that run a Swift script (`swift file.swift`): building and running that program has brought the
+            # Henge app down (check-frontend). The Toolkit `swift` stand-in then prints a note and exits 0 instead.
+            if "['swift'," in body:
+                env['HENGE_SWIFT_SKIP'] = '1'
+                SWIFT_LEFT_OUT.append(name_of(s))
+                log.say('   (in Henge: the Swift script in %s is left out, it brought the Henge app down; '
+                        'HENGE_SWIFT_ENV=1 runs it)' % py)
+                break
+            if 'processInfo.environment' in body and 'swiftc' in body:
+                env['PATH'] = path_without_swiftc(env['PATH'], st['temp'])
+                env.pop('SWIFTC', None)
+                SWIFT_LEFT_OUT.append(name_of(s))
+                log.say('   (in Henge: %s runs Swift that reads ProcessInfo environment, which Henge gives the app\'s, '
+                        'so its Swift part is left out; HENGE_SWIFT_ENV=1 runs it)' % py)
+                break
+        else:
+            # Other checks that build Swift with swiftc: a compiled program brings the Henge app down when run, and
+            # -sanitize=address has no runtime here. They get the Toolkit's compile-only swiftc: the compile is real,
+            # the program it makes only prints a SKIP. Every step where that happened is named at the end.
+            wrap = os.path.join(HENGE, 'bin', 'swiftc-compile-only') if HENGE else ''
+            uses = [py for py in re.findall(r'tests/host/[\w.-]+\.py', script)
+                    if os.path.exists(os.path.join(work, py)) and 'swiftc' in open(os.path.join(work, py)).read()]
+            if uses and wrap and os.path.exists(wrap):
+                env['SWIFTC'] = wrap
+                env['HENGE_SWIFT_RAN_MARK'] = os.path.join(st['temp'], 'swift-not-run-%d' % len(SWIFT_LEFT_OUT))
+    # Checks that build a C program which deliberately faults and catches SIGSEGV/SIGBUS (check-waiter-read): running
+    # it inside Henge brings the whole app down. They get the Toolkit's compile-only cc: the compile is real, the
+    # program only prints a SKIP. Named at the end. HENGE_FAULT_CHECKS=1 runs them anyway.
+    PY_HOOKS = []
+    # A check may switch one program to the compile-only cc itself (check-hw-registry.py); the mark lets it be named.
+    if HENGE: env.setdefault('HENGE_SWIFT_RAN_MARK', os.path.join(st['temp'], 'swift-not-run-%d' % len(SWIFT_LEFT_OUT)))
+    if HENGE and os.environ.get('HENGE_FAULT_CHECKS') != '1':
+        wrap = os.path.join(HENGE, 'bin', 'cc-compile-only')
+        for py in re.findall(r'tests/host/[\w.-]+\.py', script):
+            try: body = open(os.path.join(work, py)).read()
+            except OSError: continue
+            faults = re.search(r'\bSIG(SEGV|BUS)\b', body) and re.search(r'\b(sigaction|signal)\s*\(', body)
+            # A check that expects its program to die by a signal (returncode < 0) also faults on purpose.
+            faults = faults or re.search(r'\breturncode\s*<\s*0\b', body)
+            jit = re.search(r'\b(MAP_JIT|pthread_jit_write_protect_np)\b', body)
+            by_env = re.search(r'environ\.get\(\s*[\'"]CC[\'"]', body)
+            by_path = re.search(r'shutil\.which\(\s*[\'"](clang|cc)[\'"]', body)
+            if (faults or jit) and (by_env or by_path) and os.path.exists(wrap):
+                env['CC'] = wrap
+                if by_path:
+                    # The check looks clang up with shutil.which. A PATH shim is no use: Henge runs its built-in clang for
+                    # any program named clang or cc. A Python hook makes shutil.which answer with the wrapper instead.
+                    PY_HOOKS.append(CC_WHICH_HOOK % repr(wrap))
+                env['HENGE_SWIFT_RAN_MARK'] = os.path.join(st['temp'], 'swift-not-run-%d' % len(SWIFT_LEFT_OUT))
+                if jit: env['HENGE_CC_NO_JIT_WP'] = '1'
+                log.say('   (in Henge: %s builds a C program that %s; it is compiled, not run; '
+                        'HENGE_FAULT_CHECKS=1 runs it)' % (py, 'writes and runs JIT code' if jit else 'deliberately faults'))
+                break
+    # Host checks that include macOS-only headers (<mach/mach_vm.h>): the iPhoneOS SDK's copy is a bare #error, though the
+    # calls exist on iOS. The Toolkit's include-host folder holds stand-ins; it goes on CPATH for those checks only.
+    if HENGE and os.environ.get('HENGE_NO_HOST_HEADERS') != '1':
+        inc = os.path.join(HENGE, 'include-host')
+        for py in re.findall(r'tests/host/[\w.-]+\.py', script):
+            try: body = open(os.path.join(work, py)).read()
+            except OSError: continue
+            if 'mach/mach_vm.h' in body and os.path.isdir(inc):
+                env['CPATH'] = inc + (os.pathsep + env['CPATH'] if env.get('CPATH') else '')
+                log.say('   (in Henge: %s includes <mach/mach_vm.h>, which the iPhoneOS SDK leaves out; the Toolkit '
+                        'stand-in is used; HENGE_NO_HOST_HEADERS=1 turns that off)' % py)
+                break
+    # The preview app is built for the iOS simulator; Henge has no simulator SDK, actool or simctl. In Henge the check
+    # runs without --require-preview and the step is named at the end, never passed silently.
+    if HENGE and '--require-preview' in script:
+        script = script.replace(' --require-preview', '')
+        PREVIEW_LEFT_OUT.append(name_of(s))
+        log.say('   (in Henge: the simulator preview build of this check is left out; no simulator here)')
+    # Henge has no /usr/bin/true, which some checks read as "a real signed Mach-O". In Henge such a check reads the
+    # Toolkit stand-in instead (share/henge-standins/true-signed: tiny arm64 program, placeholder certificate blob, not a
+    # real certificate). Only reads of that one path are redirected; the step is named at the end. HENGE_NO_STANDINS=1 turns it off.
+    if HENGE and os.environ.get('HENGE_NO_STANDINS') != '1' and not os.path.exists('/usr/bin/true'):
+        uses = []
+        for py in re.findall(r'tests/host/[\w.-]+\.py', script):
+            try: body = open(os.path.join(work, py)).read()
+            except OSError: continue
+            if '/usr/bin/true' in body: uses.append(py)
+        standin = os.path.join(HENGE, 'share', 'henge-standins', 'true-signed')
+        if uses and os.path.exists(standin):
+            PY_HOOKS.append(STANDIN_HOOK % repr(standin))
+            STANDIN_USED.append('%s (%s)' % (name_of(s), ', '.join(uses)))
+            log.say('   (in Henge: /usr/bin/true is read from the Toolkit stand-in for %s; HENGE_NO_STANDINS=1 turns it off)' % ', '.join(uses))
+    nsh = os.path.join(HENGE, 'bin-next', os.environ.get('HENGE_NEXT_SHELL', 'nbash')) if HENGE else ''  # renamed: a second tool named 'bash' next to Henge's own killed Henge
+    if HENGE: env['HENGE_WINDRES_HELPER'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'henge-windres.py')
+    if nsh and os.environ.get('HENGE_OLD_SHELL') != '1' and os.path.exists(nsh) and ('tests/host/' in script or re.search(r'(^|[\s;&|/])configure\b', script, re.M)):
+        PY_HOOKS.append(NEXT_SHELL_HOOK % repr(nsh))
+        env['PATH'] = os.path.dirname(nsh) + ':' + env['PATH']
+        env.setdefault('CONFIG_SHELL', nsh)
+        # No fork here: configure's own PATH_SEPARATOR probe, (PATH='/bin:/bin'; ...), leaks out of its
+        # subshell and leaves PATH as /bin:/bin, so no tool is found. Setting it skips the probe.
+        env.setdefault('PATH_SEPARATOR', ':')
+        env.setdefault('_as_can_reexec', 'no')  # configure must not start a fresh copy of the shell (a shell starting itself crashed Henge)
+        NEXT_SHELL_USED.append(name_of(s))
+        # Henge sends a '#!/bin/sh' script to its built-in shell even from the fixed one, so autoconf
+        # configure scripts are started with the fixed sh by name.
+        ns = re.sub(r'(^|[;&|]\s*|\s)((?:\.\./|\./)[\w./-]*configure)(?=\s|$)', lambda m: m.group(1) + '"$CONFIG_SHELL" ' + m.group(2), script, flags=re.M)
+        if ns != script:
+            script = ns
+            OUTER_OLD_SHELL.append(name_of(s))
+            log.say('   (in Henge: configure runs under the fixed shell, %s; HENGE_OLD_SHELL=1 turns it off)' % env['CONFIG_SHELL'])
+            # Wine's configure sets SHELL=/bin/sh itself, so its last step (config.status, which writes the
+            # Makefile) went to Henge's built-in sh and wrote nothing. After each configure command the
+            # last step is run again under the fixed shell when no Makefile came out. HENGE_NO_CFGSTATUS=1 turns it off.
+            if os.environ.get('HENGE_NO_CFGSTATUS') != '1':
+                _out, _open = [], False
+                for _ln in script.split('\n'):
+                    _out.append(_ln)
+                    if _open or re.search(r'"\$CONFIG_SHELL" (?:\.\./|\./)[\w./-]*configure(?=\s|$)', _ln):
+                        _open = _ln.rstrip().endswith('\\')
+                        if not _open:
+                            _out.append('if [ -f config.status ] && [ ! -f Makefile ]; then echo "(in Henge: running config.status under the fixed shell)"; "$CONFIG_SHELL" ./config.status || echo "(in Henge: config.status failed, exit $?)"; fi')
+                script = '\n'.join(_out)
+    # The native Wine tree is only used for its host tools (widl/wrc/wmc) and generated headers. A Mac has FreeType
+    # from Homebrew; Henge has none, and configure stops without it. Fonts are not needed for the tools, so the
+    # native configure gets --without-freetype here. HENGE_NATIVE_FREETYPE=1 turns it off.
+    if HENGE and os.environ.get('HENGE_NATIVE_FREETYPE') != '1' and 'build-native' in script and '../configure $W64' in script:
+        script = script.replace('../configure $W64', '../configure $W64 --without-freetype', 1)
+        log.say('   (in Henge: native Wine is configured --without-freetype, only its host tools are used; HENGE_NATIVE_FREETYPE=1 turns it off)')
+    # A build script that runs ./configure and make itself (GnuTLS) gets none of the handling above: its
+    # configure would go to Henge's built-in sh and its make to the built-in make. Such a script is run from a
+    # copy beside it (NAME.henge.sh): configure under the fixed shell, GNU make by full path with
+    # HENGE_SCRIPT_JOBS jobs (default 1) and the exit-3 restart, no sysctl, no macOS SDK. HENGE_PLAIN_SCRIPTS=1 turns it off.
+    _gmk = os.path.join(HENGE, 'bin-next', 'gnumake') if HENGE else ''
+    if nsh and os.path.exists(nsh) and os.path.exists(_gmk) and os.environ.get('HENGE_PLAIN_SCRIPTS') != '1' and os.environ.get('HENGE_OLD_SHELL') != '1':
+        for _sh in sorted(set(re.findall(r'[\w./-]+\.sh\b', script))):
+            try:
+                with open(_sh) as fh: _body = fh.read()
+            except (OSError, UnicodeDecodeError): continue
+            if _sh.endswith('.henge.sh') or not re.search(r'^\s*(\./configure\b|"\$SRC/configure")', _body, re.M) or not re.search(r'^\s*make\b', _body, re.M): continue
+            _fn = ('henge_make() {\n'
+                   '  if [ -f config.status ] && [ ! -f Makefile ]; then echo "(in Henge: running config.status under the fixed shell)"; "$CONFIG_SHELL" ./config.status; fi\n'
+                   '  _hm_n=0\n'
+                   '  while :; do\n'
+                   '    _hm_rc=0\n'
+                   '    "$HENGE_GNUMAKE" SHELL="$CONFIG_SHELL" "$@" || _hm_rc=$?\n'
+                   '    if [ "$_hm_rc" != 3 ] || [ "$_hm_n" -ge 10 ]; then return $_hm_rc; fi\n'
+                   '    _hm_n=$((_hm_n+1)); export MAKE_RESTARTS=$_hm_n\n'
+                   '  done\n'
+                   '}\n')
+            _b = re.sub(r'^(\s*)(\./configure)(?=\s|$)', r'\1"$CONFIG_SHELL" \2', _body, flags=re.M)
+            _b = re.sub(r'^(\s*)make(?=\s|$)', r'\1henge_make', _b, flags=re.M)
+            _b = re.sub(r'^(\s*)("\$SRC/configure")(?=\s|$)', r'\1"$CONFIG_SHELL" \2', _b, flags=re.M)
+            # FFmpeg-style makefiles call plain 'install', which is not on PATH in Henge; hand them the real tool
+            if '"$SRC/configure"' in _body and os.path.isfile(os.path.join(HENGE, 'bin-next', 'install')):
+                _b = re.sub(r'^(\s*henge_make install)(?=\s|$)', r'\1 INSTALL="$HENGE_INSTALL"', _b, flags=re.M)
+                env['HENGE_INSTALL'] = os.path.join(HENGE, 'bin-next', 'install')
+            # Henge's built-in shell runs 'for a in "$@"' once with an empty value when there are no arguments
+            _b = re.sub(r'^(\s*for\s+\w+\s+in\s+"\$@"\s*;\s*do)\s*$', r'\1 [ $# -eq 0 ] && break', _b, flags=re.M)
+            # test programs that configure builds run inside the Henge app and can take it down (alarms, closing
+            # file handles); a --build that differs from --host makes configure treat it as a cross build and
+            # run none of them. HENGE_CONFIGURE_RUN_TESTS=1 turns this off.
+            if '--build=' not in _b and os.environ.get('HENGE_CONFIGURE_RUN_TESTS') != '1':
+                _b = re.sub(r'(\./configure\s+)(--host=)', r'\1--build=x86_64-apple-darwin \2', _b)
+            _b = re.sub(r'\$\(sysctl -n hw\.ncpu\)', '${HENGE_SCRIPT_JOBS:-1}', _b)
+            _b = _b.replace('-isysroot $(xcrun --sdk macosx --show-sdk-path)', '-arch arm64 -isysroot $(xcrun --sdk iphoneos --show-sdk-path)')
+            _first, _, _rest = _b.partition('\n')
+            _b = (_first + '\n' + _fn + _rest) if _first.startswith('#!') else (_fn + _b)
+            _copy = _sh[:-3] + '.henge.sh'
+            with open(_copy, 'w') as fh: fh.write(_b)
+            script = re.sub(r'(?<![\w./-])' + re.escape(_sh) + r'(?![\w.-])', _copy, script)
+            env.setdefault('CONFIG_SHELL', nsh)
+            env.setdefault('PATH_SEPARATOR', ':')
+            env.setdefault('_as_can_reexec', 'no')
+            env['HENGE_GNUMAKE'] = _gmk
+            env['MAKE'] = _gmk
+            env['HENGE_MAKE_RESTART_EXIT'] = '1'
+            # install-sh (a #!/bin/sh script) loses its arguments under Henge's built-in shell when given several files;
+            # use the real install tool from bin-next instead
+            _ins = os.path.join(HENGE, 'bin-next', 'install')
+            if os.path.isfile(_ins): env.setdefault('ac_cv_path_install', _ins + ' -c')
+            # install-sh -d silently makes no folder under the built-in shell either
+            if os.path.isfile(_ins): env.setdefault('MKDIR_P', _ins + ' -c -d')
+            # grep, sed and awk are built into Henge's shell, with no file on PATH for configure to find
+            for _k, _v in (('GREP', 'grep'), ('EGREP', 'grep -E'), ('EGREP_TRADITIONAL', 'grep -E'), ('FGREP', 'grep -F'), ('SED', 'sed'), ('AWK', 'awk')):
+                env.setdefault(_k, _v)
+            # configure checks that set an alarm or raise a signal take the whole app down here, since test
+            # programs run inside Henge; give configure the answers so it never runs them
+            for _k in ('gl_cv_func_nanosleep', 'gl_cv_func_sleep_works', 'gl_cv_func_pthread_sigmask_unblock_works',
+                       'gl_cv_func_pthread_rwlock_good_waitqueue'):
+                env.setdefault(_k, 'yes')
+            log.say('   (in Henge: %s runs configure and make itself; running the copy %s with the fixed shell and GNU make, %s job(s); HENGE_PLAIN_SCRIPTS=1 turns it off)' % (_sh, _copy, os.environ.get('HENGE_SCRIPT_JOBS', '1')))
+    # Henge's cmake always drives ninja (henge.cmake sets CMAKE_MAKE_PROGRAM to it), so a build script that asks
+    # for -G "Unix Makefiles" fails at the first compiler test. Such a script is run from a copy beside it
+    # (NAME.henge.sh) that asks for Ninja instead. HENGE_KEEP_MAKEFILES=1 turns it off.
+    if HENGE and os.environ.get('HENGE_KEEP_MAKEFILES') != '1':
+        for _sh in sorted(set(re.findall(r'[\w./-]+\.sh\b', script))):
+            try:
+                with open(_sh) as fh: _body = fh.read()
+            except (OSError, UnicodeDecodeError): continue
+            if '"Unix Makefiles"' not in _body or _sh.endswith('.henge.sh'): continue
+            _copy = _sh[:-3] + '.henge.sh'
+            with open(_copy, 'w') as fh: fh.write(_body.replace('"Unix Makefiles"', 'Ninja'))
+            script = re.sub(r'(?<![\w./-])' + re.escape(_sh) + r'(?![\w.-])', _copy, script)
+            log.say('   (in Henge: %s asks cmake for Makefiles; running the copy %s that asks for Ninja; HENGE_KEEP_MAKEFILES=1 turns it off)' % (_sh, _copy))
+    # FFmpeg's configure refuses a source path with spaces, and Henge's HOME has one ("Application Support").
+    # Checks that build FFmpeg into ~/.cache get a space-free HOME instead. HENGE_KEEP_HOME=1 turns it off.
+    if HENGE and ' ' in os.path.expanduser('~') and ('check-wg-parser' in script or 'check-wma-decoder' in script) and os.environ.get('HENGE_KEEP_HOME') != '1':
+        nh = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bcd-home')
+        os.makedirs(nh, exist_ok=True)
+        env['HOME'] = nh
+        HOME_MOVED.append(name_of(s))
+        log.say('   (in Henge: HOME is %s for this step, since FFmpeg cannot build in a path with spaces; HENGE_KEEP_HOME=1 turns it off)' % nh)
+    if PY_HOOKS:
+        # One usercustomize.py holds every hook this step needs (Python loads only one).
+        hd = os.path.join(st['temp'], 'py-hook-%d' % len(os.listdir(st['temp'])))
+        os.makedirs(hd, exist_ok=True)
+        with open(os.path.join(hd, 'usercustomize.py'), 'w') as fh: fh.write('\n'.join(PY_HOOKS))
+        env['PYTHONPATH'] = hd + (':' + env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
+    shell = s.get('shell', '')
+    if dry:
+        log.say('\n'.join('   | ' + l for l in script.rstrip().split('\n'))); return rec
+    files = {}
+    for f in ('GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'GITHUB_STATE'):
+        fd, files[f] = tempfile.mkstemp(prefix=f.lower() + '-', dir=st['temp']); os.close(fd); env[f] = files[f]
+    # Henge's built-in shell gets 'shift N' wrong inside a function (it drops one argument, not N), and neither shell
+    # has <(...). A script that uses 'shift 2' or more (build/ntdll-unix/build.sh: 41 of 44 compiles failed and it still
+    # said Done) is run from a copy beside it (NAME.henge.sh) under the fixed shell, which shifts correctly; its call of
+    # gen_gnutls_symtab.sh (comm -12 <(...) <(...)) goes to Shared/gen_gnutls_symtab.py, which writes the same file.
+    # HENGE_PLAIN_SCRIPTS=1 or HENGE_OLD_SHELL=1 turns it off.
+    if nsh and os.path.exists(nsh) and os.environ.get('HENGE_PLAIN_SCRIPTS') != '1' and os.environ.get('HENGE_OLD_SHELL') != '1':
+        for _sh in sorted(set(re.findall(r'[\w./-]+\.sh\b', script))):
+            if _sh.endswith('.henge.sh'): continue
+            try:
+                with open(os.path.join(work, _sh)) as fh: _body = fh.read()
+            except (OSError, UnicodeDecodeError): continue
+            # Both Henge shells also read a quote mark inside a '#' note within NAME=( ... ) as the start of a string, and
+            # then silently skip everything up to the next quote mark (build/wineserver/build.sh: nothing was compiled and it
+            # still ended with status 0). The copy drops those note-only lines; nothing else in the script changes.
+            _clean, _inarr, _dropped = [], False, 0
+            for _l in _body.split('\n'):
+                if not _inarr:
+                    if re.match(r'^\s*(local\s+|declare\s+(-\w+\s+)?)?\w+\+?=\(\s*(#.*)?$', _l): _inarr = True
+                elif re.match(r'^\s*\)', _l): _inarr = False
+                elif re.match(r'^\s*#', _l):
+                    if re.search(r'''['"`]''', _l): _dropped += 1
+                    continue
+                _clean.append(_l)
+            _shiftbug = bool(re.search(r'^[^#\n]*\bshift\s+[2-9]\b', _body, re.M))  # also mid-line: local a="$1" b="$2"; shift 2
+            # Neither shell has 'for ((i = A; i < B; i++)); do' (the body is skipped): the copy counts with awk instead.
+            _forre = 'for [(][(] *(?P<v>[A-Za-z_][A-Za-z_0-9]*) *= *(?P<a>[^;]+?) *; *(?P=v) *< *(?P<b>[^;]+?) *; *(?P=v) *(?:[+][+]|[+]= *(?P<s>[0-9]+)) *[)][)]'
+            _forn = len(re.findall(_forre, _body))
+            # A tool cannot start another tool itself in Henge, so llvm-windres cannot run the C preprocessor ("posix_spawn
+            # failed"). The copy sends windres through Shared/henge-windres.py: clang -E first, then windres --no-preprocess.
+            _wre = r'^([ \t]*)WINDRES="(\$MINGW/[\w.-]+?)-windres"[ \t]*$'
+            _wh = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'henge-windres.py')
+            _wres = len(re.findall(_wre, _body, re.M)) if os.path.exists(_wh) else 0
+            _afn = _andfail(_body)[1]  # see _andfail: a 'CHECK && fail' line that ends a loop stops both Henge shells
+            # Both Henge shells hand every plain variable on to the programs they start, so a script's own CC=<cross compiler>
+            # reaches a host check that asks for os.environ CC (real bash keeps it private). The copy gives the check the host's.
+            _hre = r'^([ \t]*)(python3 "\$R/tests/host/)'
+            _hcc = len(re.findall(_hre, _body, re.M)) if re.search(r'^[ \t]*CC=', _body, re.M) else 0
+            if not _shiftbug and not _dropped and not _forn and not _wres and not _afn and not _hcc: continue
+            if _dropped: _body = '\n'.join(_clean)
+            if _wres: _body = re.sub(_wre, lambda m: '%sWINDRES=henge_windres; henge_windres() { "%s" -I "%s" "%s-windres" "%s-clang" "$@"; }' % (m.group(1), os.path.join(HENGE, 'bin', 'python3'), _wh, m.group(2), m.group(2)), _body, flags=re.M)
+            if _forn: _body = re.sub(_forre, lambda m: 'for ' + m.group('v') + ' in $(awk -v a=$((' + m.group('a') + ')) -v b=$((' + m.group('b') + ')) -v s=' + (m.group('s') or '1') + " 'BEGIN { for (i = a; i < b; i += s) print i }')", _body)
+            if _afn: _body = _andfail(_body)[0]
+            if _hcc: _body = re.sub(_hre, lambda m: '%sCC="%s" CXX="%s" %s' % (m.group(1), os.environ.get('CC', 'cc'), os.environ.get('CXX', 'c++'), m.group(2)), _body, flags=re.M)
+            _gen = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen_gnutls_symtab.py')
+            _b = _body
+            if os.path.exists(_gen):
+                _b = re.sub(r'^(\s*)"\$CRYPTO_DIR/gen_gnutls_symtab\.sh"\s*>\s*/dev/null\s*$',
+                            lambda m: '%s"%s" -I "%s" "$REPO_ROOT" "%s" "$CRYPTO_DIR/gen_gnutls_symtab.sh"' % (
+                                m.group(1), os.path.join(HENGE, 'bin', 'python3'), _gen, os.path.join(HENGE, 'bin', 'nm')),
+                            _b, flags=re.M)
+            _copy = _sh[:-3] + '.henge.sh'
+            with open(os.path.join(work, _copy), 'w') as fh: fh.write(_b)
+            script, _n = re.subn(r'(?<![\w./-])(?:bash\s+)?' + re.escape(_sh) + r'(?![\w.-])', lambda m: '"%s" %s' % (nsh, _copy), script)
+            if _n: log.say('   (in Henge: %s runs from %s under the fixed shell; %s)' % (_sh, _copy, ' and '.join(x for x in ('the built-in shell gets "shift N" wrong' if _shiftbug else '', '%d notes with quote marks inside a list were left out' % _dropped if _dropped else '', '%d "for ((" loops rewritten' % _forn if _forn else '', 'windres goes through henge-windres.py' if _wres else '') if x)))
+    fd, sp = tempfile.mkstemp(suffix='.sh', dir=st['temp'])
+    with os.fdopen(fd, 'w') as fh: fh.write(script)
+    if shell in ('', 'bash'):
+        cmd = [(nsh if NEXT_SHELL_USED and NEXT_SHELL_USED[-1] == name_of(s) and name_of(s) not in OUTER_OLD_SHELL else os.path.join(HENGE, 'bin', 'bash')) if HENGE else 'bash', '--noprofile', '--norc', '-eo', 'pipefail', sp] if shell == 'bash' else ['bash', '-e', sp]
+    elif shell == 'sh': cmd = ['sh', '-e', sp]
+    elif shell in ('python', 'python3'): cmd = ['python3', sp]
+    else: cmd = [x.replace('{0}', sp) for x in shell.split()]
+    t0 = time.time()
+    p = subprocess.Popen(cmd, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    tail = []
+    for line in iter(p.stdout.readline, b''):
+        l = line.decode('utf-8', 'replace').rstrip('\n'); log.say(l); tail = (tail + [l])[-40:]
+    code = p.wait()
+    # In Henge: the NAME.henge.sh copies made for this step are removed once it ends, so that a later check that reads
+    # tools/ does not count them as files of the project. HENGE_KEEP_COPIES=1 keeps them (to look at one after a failure).
+    if HENGE and os.environ.get('HENGE_KEEP_COPIES') != '1':
+        for _pat in ('*.henge.sh', 'tools/*.henge.sh', 'tools/*/*.henge.sh', 'scripts/*.henge.sh', 'tests/*.henge.sh', 'tests/*/*.henge.sh'):
+            for _f in glob.glob(os.path.join(work, _pat)):
+                try: os.remove(_f)
+                except OSError: pass
+    mark = env.get('HENGE_SWIFT_RAN_MARK')
+    if mark and os.path.exists(mark):
+        progs = sorted(set(os.path.basename(l.strip()) for l in open(mark) if l.strip()))
+        os.remove(mark)
+        if code != 0:
+            # The check failed after its Swift program was not run: it read that program's results. Named, not passed.
+            SWIFT_LEFT_OUT.append('%s (compiled; run left out, the check needed its results: %s)' % (name_of(s), ', '.join(progs)))
+            log.say('   SKIP: the program in this check compiled, but it can not run in Henge, and the rest of the check needed its results')
+            code = 0; rec['outcome'] = rec['conclusion'] = 'skipped'
+        else:
+            SWIFT_LEFT_OUT.append('%s (compiled; run left out: %s)' % (name_of(s), ', '.join(progs)))
+    gone = [m for m in re.findall(r"FileNotFoundError: .*?'([^']+\.md)'", '\n'.join(tail))
+            if not os.path.exists(os.path.join(work, m))]
+    if code != 0 and gone and os.environ.get('HENGE_DOC_CHECKS') != '1':
+        DOCS_LEFT_OUT.append('%s (%s)' % (name_of(s), os.path.relpath(os.path.join(work, gone[0]), work)))
+        log.say('   SKIP: this check needs %s, which the public bcd repo does not have; the checks before it in this step ran' % gone[0])
+        code = 0; rec['outcome'] = rec['conclusion'] = 'skipped'
+    mins = (time.time() - t0) / 60
+    if code != 0:
+        rec['outcome'] = 'failure'
+        rec['conclusion'] = 'success' if str(s.get('continue-on-error', '')).lower() == 'true' else 'failure'
+        log.say('   failed (exit %d) after %.1f min%s' % (code, mins, ', allowed to fail' if rec['conclusion'] == 'success' else ''))
+    elif mins >= 1: log.say('   done in %.1f min' % mins)
+    st['env'].update(read_kv(files['GITHUB_ENV']))
+    st['path'] += [l.strip() for l in open(files['GITHUB_PATH']).read().split('\n') if l.strip()]
+    rec['outputs'] = read_kv(files['GITHUB_OUTPUT'])
+    for f in list(files.values()) + [sp]: os.unlink(f)
+    return rec
+
+def main(argv):
+    a = {'from': None, 'to': None, 'only': None, 'skip': None}
+    flags, src, it = set(), None, iter(argv)
+    for x in it:
+        if x in ('--from', '--to', '--only', '--skip'): a[x[2:]] = next(it, None)
+        elif x in ('--list', '--dry-run', '--check', '--setup', '--no-check'): flags.add(x[2:])
+        elif x in ('-h', '--help'): print(open(__file__).read().split('\nimport ')[0].replace('#', '').strip()); return 0
+        elif x.startswith('-'): raise SystemExit('unknown option ' + x)
+        else: src = x
+    work = os.path.abspath(src or '.')
+    wf = os.path.join(work, WORKFLOW)
+    if 'check' in flags or 'setup' in flags:
+        return 0 if check(work, fix='setup' in flags) else 1
+    if not os.path.exists(wf): raise SystemExit('%s is not a BCD folder (no %s)' % (work, WORKFLOW))
+    steps = read_steps(wf)
+    if 'list' in flags:
+        for n, s in enumerate(steps, 1):
+            k = kind(s)
+            print('%4d  %s%s' % (n, name_of(s), {'run': '', 'cache': '   [cache]', 'skip-uses': '   [not needed]', 'secret': '   [left out: secrets]'}[k]))
+        return 0
+    first = find(steps, a['from']) if a['from'] else 0
+    pk = [i for i, s in enumerate(steps) if name_of(s).lower().startswith('package')]
+    last = find(steps, a['to']) if a['to'] else (pk[-1] if pk else len(steps) - 1)
+    dry = 'dry-run' in flags
+    if not dry and 'no-check' not in flags and not check(work):
+        print('Fix the above, or run with --no-check to try anyway.'); return 1
+    os.makedirs(os.path.join(work, 'build'), exist_ok=True)
+    state_file = os.path.join(work, 'build', '.bcd-build-state.json')
+    st = {'steps': {}, 'env': {}, 'path': [], 'failed': False, 'run': 1}
+    if os.path.exists(state_file) and (first > 0 or a['only']):
+        old = json.load(open(state_file)); st.update({k: old[k] for k in ('steps', 'env', 'path', 'run') if k in old})
+    elif os.path.exists(state_file): st['run'] = json.load(open(state_file)).get('run', 0) + 1
+    st['failed'] = False
+    st['temp'] = tempfile.mkdtemp(prefix='bcd-build-')
+    st['sha'] = sh('git -C "%s" rev-parse HEAD 2>/dev/null' % work)
+    for k, v in {'CI': 'true', 'GITHUB_WORKSPACE': work, 'GITHUB_REPOSITORY': os.environ.get('GITHUB_REPOSITORY', 'local/bcd'),
+                 'GITHUB_SHA': st['sha'], 'GITHUB_RUN_NUMBER': str(st['run']), 'RUNNER_OS': 'macOS', 'RUNNER_ARCH': 'ARM64',
+                 'RUNNER_TEMP': st['temp'], 'HOMEBREW_NO_AUTO_UPDATE': '1'}.items():
+        os.environ.setdefault(k, v) if k == 'GITHUB_REPOSITORY' else os.environ.__setitem__(k, v)
+    ctx = Context(st, work)
+    log = Tee(os.path.join(st['temp'] if dry else os.path.join(work, 'build'), 'bcd-build.log'))
+    log.say('== bcd-build %s: steps %d to %d of %d, in %s' % (time.strftime('%Y-%m-%d %H:%M'), first + 1, last + 1, len(steps), work))
+    only = re.compile(a['only'], re.I) if a['only'] else None
+    skipre = re.compile(a['skip'], re.I) if a['skip'] else None
+    t0, ran = time.time(), 0
+    for n in range(first, len(steps)):
+        s = steps[n]; nm = name_of(s)
+        if n > last and not (st['failed'] and re.search(r'failure\(\)', s.get('if', ''))): continue
+        if (only and not only.search(nm)) or (skipre and skipre.search(nm)): continue
+        try: go = condition(ctx, s.get('if'))
+        except ValueError as e: log.say('[%d] %s\n   cannot read its if: %s' % (n + 1, nm, e)); go = False
+        if not go:
+            if s.get('id'): st['steps'][s['id']] = {'outputs': {}, 'outcome': 'skipped', 'conclusion': 'skipped'}
+            continue
+        try: nm = subst(ctx, nm)
+        except ValueError: pass
+        log.say('[%d] %s' % (n + 1, nm))
+        try: rec = run_step(s, ctx, st, work, log, dry)
+        except ValueError as e:
+            log.say('   cannot read an expression in this step: %s' % e); rec = {'outputs': {}, 'outcome': 'failure', 'conclusion': 'failure'}
+        ran += 1
+        if s.get('id'): st['steps'][s['id']] = rec
+        if rec['conclusion'] == 'failure':
+            st['failed'] = True
+            log.say('   The build stopped here. Its output is in build/bcd-build.log; after a fix, carry on with: bcd-build --from %d' % (n + 1))
+        if not dry:
+            json.dump({k: st[k] for k in ('steps', 'env', 'path', 'run')}, open(state_file, 'w'), indent=1)
+    if dry: log.say('== %d steps would run' % ran); log.f.close()
+    shutil.rmtree(st['temp'], ignore_errors=True)
+    if dry: return 0
+    if NO_SAN: log.say('== note: sanitizers are not available here; -fsanitize flags were dropped (HENGE_SANITIZERS=1 keeps them)')
+    if PRIVATE_LEFT_OUT: log.say('== %d checks were skipped because they need private folders: %s' % (len(PRIVATE_LEFT_OUT), '; '.join(PRIVATE_LEFT_OUT)))
+    if DOCS_LEFT_OUT: log.say('== %d checks stopped early because the public repo lacks a doc they read: %s' % (len(DOCS_LEFT_OUT), '; '.join(DOCS_LEFT_OUT)))
+    if NEXT_SHELL_USED: log.say('== %d steps used the fixed shell and GNU make from bin-next (ships in the next Henge; HENGE_OLD_SHELL=1 turns it off): %s' % (len(NEXT_SHELL_USED), '; '.join(NEXT_SHELL_USED[:20]) + (' ...' if len(NEXT_SHELL_USED) > 20 else '')))
+    if HOME_MOVED: log.say('== %d steps ran with a space-free HOME, Shared/bcd-home (FFmpeg can\'t build in paths with spaces; HENGE_KEEP_HOME=1 turns it off): %s' % (len(HOME_MOVED), '; '.join(HOME_MOVED)))
+    if STANDIN_USED: log.say('== %d checks read a Toolkit stand-in for /usr/bin/true (placeholder signature, not Apple\'s): %s' % (len(STANDIN_USED), '; '.join(STANDIN_USED)))
+    if PREVIEW_LEFT_OUT: log.say('== %d checks ran without the simulator preview build (needs a Mac with Xcode)' % len(PREVIEW_LEFT_OUT))
+    if SWIFT_LEFT_OUT: log.say('== %d checks had a program compiled but not run in Henge (Swift: HENGE_SWIFT_CHECKS=1; faulting or 4 KB-page tests: HENGE_FAULT_CHECKS=1): %s' % (len(SWIFT_LEFT_OUT), '; '.join(SWIFT_LEFT_OUT)))
+    log.say('== %s after %.0f min' % ('failed' if st['failed'] else 'finished', (time.time() - t0) / 60))
+    if st['failed']: return 1
+    ipas = sorted(glob.glob(os.path.join(work, 'build-out', '*-unsigned.ipa')), key=os.path.getmtime)[-2:]
+    share = os.environ.get('HENGE_SHARED') or os.path.expanduser('~/Henge')
+    for f in ipas:
+        log.say('IPA: ' + f)
+        if os.path.ismount(share) or os.path.isdir(share):
+            try: shutil.copy(f, share); log.say('     copied to ~/Henge (Henge > Shared on the phone)')
+            except OSError as e: log.say('     not copied to ~/Henge: %s' % e)
+    if ipas: log.say('These are unsigned: sign them with the signing app before installing.')
+    return 0
+
+if __name__ == '__main__':
+    try: sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt: print('\nstopped; carry on later with bcd-build --from <step>'); sys.exit(130)

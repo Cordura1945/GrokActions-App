@@ -1,0 +1,182 @@
+{
+  "name": "Henge",
+  "bundle_id": "com.henge.app",
+  "version": "0.4.0",
+  "min_ios": "17.0",
+  "commands": [
+    "python3 kit/selfbuild.py",
+    "ninja -f kit/out/build.ninja"
+  ],
+  "sources": [
+    "ios/Henge/**/*.swift",
+    "ios/Henge/**/*.c",
+    "ios/Henge/**/*.m",
+    "ios/Henge/**/*.S",
+    "ios/HengeJITHelper/HengeJITMessages.swift"
+  ],
+  "include": [
+    "core",
+    "host",
+    "devices",
+    "ios/Henge",
+    "ios/Henge/Native"
+  ],
+  "flags": [
+    "-O2",
+    "-w"
+  ],
+  "c_flags": [
+    "-std=gnu11"
+  ],
+  "bridging_header": "ios/Henge/HengeBridge.h",
+  "frameworks": [
+    "Metal",
+    "IOSurface",
+    "AudioToolbox",
+    "AVFAudio",
+    "CoreFoundation",
+    "QuartzCore",
+    "CoreText",
+    "ImageIO",
+    "CoreVideo",
+    "UniformTypeIdentifiers",
+    "UIKit",
+    "SwiftUI"
+  ],
+  "libraries": [
+    "kit/out/libhengevm.a",
+    "kit/out/libhengetl.a",
+    "kit/lib/libhengerestore.a",
+    "kit/lib/libslirp.a",
+    "kit/lib/libglib-2.0.a",
+    "kit/lib/libintl.a",
+    "kit/lib/libpcre2-8.a",
+    "kit/lib/libhusk_rppairing.a",
+    "z",
+    "iconv",
+    "resolv",
+    "compression",
+    "bz2"
+  ],
+  "resources": [
+    "kit/app/henge-jit.js:henge-jit.js",
+    "kit/app/henge-tools.z:henge-tools.z",
+    "kit/app/PlugIns:PlugIns",
+    "kit/app/AppIcon60x60@2x.png:AppIcon60x60@2x.png",
+    "kit/app/henge-agent.gz:henge-agent.gz",
+    "kit/app/tl-samples.dmg:tl-samples.dmg",
+    "kit/app/AppIcon76x76@2x~ipad.png:AppIcon76x76@2x~ipad.png",
+    "kit/app/LICENSES-rppairing-crates.txt:LICENSES-rppairing-crates.txt",
+    "kit/app/LICENSE-idevice-MIT.txt:LICENSE-idevice-MIT.txt",
+    "kit/app/LICENSE-StikJIT-MPL-2.0.txt:LICENSE-StikJIT-MPL-2.0.txt",
+    "kit/app/Frameworks:Frameworks"
+  ],
+  "info": {
+    "CFBundleURLTypes": [
+      {
+        "CFBundleURLName": "com.henge.app",
+        "CFBundleURLSchemes": [
+          "henge"
+        ]
+      }
+    ],
+    "UISupportedInterfaceOrientations": [
+      "UIInterfaceOrientationPortrait",
+      "UIInterfaceOrientationLandscapeLeft",
+      "UIInterfaceOrientationLandscapeRight"
+    ],
+    "CFBundleShortVersionString": "0.4.0",
+    "CFBundleDisplayName": "Foundry",
+    "UIBackgroundModes": [
+      "audio"
+    ],
+    "UIApplicationSupportsIndirectInputEvents": true,
+    "CFBundleVersion": "101.207",
+    "LSApplicationCategoryType": "public.app-category.developer-tools",
+    "UIApplicationSceneManifest": {
+      "UIApplicationSupportsMultipleScenes": false,
+      "UISceneConfigurations": {
+        "UIWindowSceneSessionRoleExternalDisplayNonInteractive": [
+          {
+            "UISceneConfigurationName": "External Display",
+            "UISceneDelegateClassName": "Henge.ExternalDisplaySceneDelegate"
+          }
+        ]
+      }
+    },
+    "DTXcode": "2700",
+    "CFBundleInfoDictionaryVersion": "6.0",
+    "BuildMachineOSBuild": "26B131",
+    "LSApplicationQueriesSchemes": [
+      "stikjit",
+      "stikdebug",
+      "stosdebug",
+      "apple-magnifier",
+      "localdevvpn"
+    ],
+    "DTCompiler": "com.apple.compilers.llvm.clang.1_0",
+    "CFBundleName": "Foundry",
+    "CFBundlePackageType": "APPL",
+    "NSBluetoothAlwaysUsageDescription": "Foundry reads a Bluetooth mouse to pass it to the Mac.",
+    "CADisableMinimumFrameDurationOnPhone": true,
+    "NSLocalNetworkUsageDescription": "Foundry uses the local network to pair with this iPhone for JIT, without a computer.",
+    "DTPlatformVersion": "27.0",
+    "NSBonjourServices": [
+      "_remotepairing-pairable-host._tcp",
+      "_remotepairing._tcp"
+    ],
+    "NSCameraUsageDescription": "Foundry can use the volume buttons as the trackpad's mouse buttons. Receiving those presses needs the camera active; no video is recorded, saved or shown.",
+    "DTSDKBuild": "24A430",
+    "CFBundleDevelopmentRegion": "en",
+    "LSRequiresIPhoneOS": true,
+    "BGTaskSchedulerPermittedIdentifiers": [
+      "com.henge.app.pairing.*",
+      "com.henge.app.*"
+    ],
+    "CFBundleExecutable": "Henge",
+    "LSSupportsOpeningDocumentsInPlace": true,
+    "NSMicrophoneUsageDescription": "Foundry can give the Mac this device's microphone as its sound input, when you turn that on in Settings. It records only while an app on the Mac is listening.",
+    "UISupportedInterfaceOrientations~ipad": [
+      "UIInterfaceOrientationPortrait",
+      "UIInterfaceOrientationPortraitUpsideDown",
+      "UIInterfaceOrientationLandscapeLeft",
+      "UIInterfaceOrientationLandscapeRight"
+    ],
+    "UIRequiredDeviceCapabilities": [
+      "arm64"
+    ],
+    "LSSupportsGameMode": true,
+    "UIFileSharingEnabled": true,
+    "UILaunchScreen": {},
+    "CFBundleSupportedPlatforms": [
+      "iPhoneOS"
+    ],
+    "DTXcodeBuild": "27A266a",
+    "CFBundleIcons": {
+      "CFBundlePrimaryIcon": {
+        "CFBundleIconFiles": [
+          "AppIcon60x60"
+        ]
+      }
+    },
+    "DTPlatformBuild": "24A430",
+    "DTSDKName": "iphoneos27.0",
+    "GCSupportsGameMode": true,
+    "CFBundleIcons~ipad": {
+      "CFBundlePrimaryIcon": {
+        "CFBundleIconFiles": [
+          "AppIcon60x60",
+          "AppIcon76x76"
+        ]
+      }
+    },
+    "UIDeviceFamily": [
+      1,
+      2
+    ],
+    "DTPlatformName": "iphoneos",
+    "HengeBuildCommit": "Foundry, built on the phone (based on Henge by Leviidev)",
+    "CFBundleIdentifier": "com.henge.app",
+    "MinimumOSVersion": "17.0"
+  }
+}
