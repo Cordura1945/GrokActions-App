@@ -45,19 +45,19 @@ struct MacApp: Identifiable, Hashable {
         switch UInt32(kind) {
         case HENGE_TL_PROGRAM.rawValue:
             return ("Runs without macOS (experimental)",
-                    "A program without windows: Foundry loads it into itself and runs it, with no Mac started.")
+                    "A program without windows: GrokActions loads it into itself and runs it, with no Mac started.")
         case HENGE_TL_SWIFTUI.rawValue:
             return ("Not yet: a SwiftUI app",
-                    "iOS has the SwiftUI it calls, but starting it as an app inside Foundry isn't done yet. It runs in a Mac.")
+                    "iOS has the SwiftUI it calls, but starting it as an app inside GrokActions isn't done yet. It runs in a Mac.")
         case HENGE_TL_CATALYST.rawValue:
             return ("Not yet: a Mac Catalyst app",
-                    "It's built from an iPad app's code, so most of what it calls exists on iOS, but starting it inside Foundry isn't done yet. It runs in a Mac.")
+                    "It's built from an iPad app's code, so most of what it calls exists on iOS, but starting it inside GrokActions isn't done yet. It runs in a Mac.")
         case HENGE_TL_APPKIT.rawValue:
             return ("Experimental: an AppKit app",
-                    "It draws its windows with AppKit, which iOS doesn't have; Foundry stands in its own. Made for browsers built on Chromium (Chromium, apps built with Electron or CEF); others may stop early.")
+                    "It draws its windows with AppKit, which iOS doesn't have; GrokActions stands in its own. Made for browsers built on Chromium (Chromium, apps built with Electron or CEF); others may stop early.")
         default:
             return ("Intel only",
-                    "It has no Apple silicon code. A Mac with Rosetta runs it; Foundry can't yet.")
+                    "It has no Apple silicon code. A Mac with Rosetta runs it; GrokActions can't yet.")
         }
     }
 
@@ -184,7 +184,7 @@ struct MacAppsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    Text("Mac apps and programs run here through Foundry's own translation layer, with no Mac started. Programs without windows run today; apps with windows are next. Experimental.")
+                    Text("Mac apps and programs run here through GrokActions's own translation layer, with no Mac started. Programs without windows run today; apps with windows are next. Experimental.")
                         .font(.system(size: 14)).foregroundStyle(Desk.dim)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4).padding(.bottom, 12)
@@ -194,7 +194,7 @@ struct MacAppsView: View {
                         VStack(spacing: 10) {
                             Image(systemName: "shippingbox").font(.system(size: 34)).foregroundStyle(Desk.faint)
                             Text("Nothing here yet").font(.system(size: 17, weight: .semibold))
-                            Text("Bring in a .dmg, .zip, .pkg or an .app from Files, put one in Files → Foundry → Mac Apps, or try Foundry's sample programs.")
+                            Text("Bring in a .dmg, .zip, .pkg or an .app from Files, put one in Files → GrokActions → Mac Apps, or try GrokActions's sample programs.")
                                 .font(.system(size: 14)).foregroundStyle(Desk.dim).multilineTextAlignment(.center)
                         }
                         .padding(28).frame(maxWidth: .infinity).deskCard()
@@ -315,9 +315,9 @@ struct MacAppRunView: View {
                     Button(TerminalSession.shared.started ? "Show Terminal" : "Open in a Terminal") { showTerminal = true }
                         .buttonStyle(DeskButtonStyle())
                         .disabled(!TerminalSession.shared.started && henge_tl_ran_program() != 0).padding(.top, 10)
-                    Text("A terminal suits programs you type into, such as Claude Code. It starts in Files → Foundry → Projects. It can start the Toolchain's programs; others are refused, as iOS allows none.")
+                    Text("A terminal suits programs you type into, such as Claude Code. It starts in Files → GrokActions → Projects. It can start the Toolchain's programs; others are refused, as iOS allows none.")
                         .font(.system(size: 13)).foregroundStyle(Desk.dim).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    Text("Programs run inside Foundry, one per launch. After one has run, quit Foundry and open it again to run another or to start a Mac.")
+                    Text("Programs run inside GrokActions, one per launch. After one has run, quit GrokActions and open it again to run another or to start a Mac.")
                         .font(.system(size: 13)).foregroundStyle(Desk.dim).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                     if result != nil || !output.isEmpty {
                         DeskHeading("Output")
@@ -333,7 +333,7 @@ struct MacAppRunView: View {
                 if app.canOpenWindowed {
                     Button("Open (experimental)") { showScreen = true }
                         .buttonStyle(DeskButtonStyle()).disabled(henge_tl_ran_program() != 0).padding(.top, 16)
-                    Text("It runs inside Foundry, one app per launch, without a Mac. Tap to click, scroll with one finger, drag with two, hold for a right click; the keyboard button brings up the keyboard. Quit Foundry (swipe it away) to stop it.")
+                    Text("It runs inside GrokActions, one app per launch, without a Mac. Tap to click, scroll with one finger, drag with two, hold for a right click; the keyboard button brings up the keyboard. Quit GrokActions (swipe it away) to stop it.")
                         .font(.system(size: 13)).foregroundStyle(Desk.dim).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                 }
                 Button("Delete", role: .destructive) { confirmDelete = true }.padding(.top, 24)
@@ -401,8 +401,8 @@ private struct GitHubConnector: View {
                 .font(.system(size: 15))
             }
             if !problem.isEmpty { Text(problem).font(.system(size: 13)).foregroundStyle(.red) }
-            Text(saved ? "Claude can read and save to the repositories you allowed. A change here counts for GitHub's own tools after Foundry is opened again."
-                 : "For private repositories, saving work, pull requests and issues. On GitHub's page choose the repositories (Only select repositories), then Generate and copy. It stays in this iPhone's Keychain and, while Claude runs, in a file only Foundry reads. Public repositories need none.")
+            Text(saved ? "Claude can read and save to the repositories you allowed. A change here counts for GitHub's own tools after GrokActions is opened again."
+                 : "For private repositories, saving work, pull requests and issues. On GitHub's page choose the repositories (Only select repositories), then Generate and copy. It stays in this iPhone's Keychain and, while Claude runs, in a file only GrokActions reads. Public repositories need none.")
                 .font(.system(size: 13)).foregroundStyle(Desk.dim)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(17).deskCard()

@@ -19,8 +19,8 @@ enum BootROM {
         case download(String), damaged
         var errorDescription: String? {
             switch self {
-            case .download(let why): return "Foundry couldn't get the Mac's boot ROM from Apple (\(why)). Check the connection and try again."
-            case .damaged: return "The Mac's boot ROM from Apple wasn't what Foundry expected, so it wasn't used. Check the connection and try again, or look for an update to Foundry."
+            case .download(let why): return "GrokActions couldn't get the Mac's boot ROM from Apple (\(why)). Check the connection and try again."
+            case .damaged: return "The Mac's boot ROM from Apple wasn't what GrokActions expected, so it wasn't used. Check the connection and try again, or look for an update to GrokActions."
             }
         }
     }

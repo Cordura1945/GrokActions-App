@@ -12,7 +12,7 @@ final class Shell {
 
     private func start(_ argv: [String], in folder: URL, timeout: Int) -> (code: Int32, output: String) {
         guard FileManager.default.fileExists(atPath: tools.appendingPathComponent("bin/sh").path) else {
-            return (127, "There is no toolchain: Files > Foundry > Projects needs the Toolchain folder.")
+            return (127, "There is no toolchain: Files > GrokActions > Projects needs the Toolchain folder.")
         }
         ProjectMaker.prepare(tools)
         let cwd = folder.resolvingSymlinksInPath().path

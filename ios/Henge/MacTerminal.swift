@@ -140,6 +140,7 @@ final class TerminalSession: ObservableObject {
         - Ein Schritt nach dem anderen, keine parallelen Builds (der Speicher ist knapp).
         - Jedes Projekt bekommt einen eigenen Ordner ohne Leerzeichen im Namen, mit einer CLAUDE.md: was fertig ist, was als Nächstes kommt, der Build-Befehl.
         - Antworte in der Sprache des Nutzers und erkläre einfach: Er ist kein Profi-Entwickler.
+        - Wo die Dateien liegen: in der Dateien-App unter **Auf meinem iPhone › GrokActions** (Projects, Shared). Sag nie „Foundry“ oder „Henge“: Das ist eine andere App.
         """
         try? FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
         try? guide.write(to: url, atomically: true, encoding: .utf8)
@@ -276,7 +277,7 @@ final class TerminalSession: ObservableObject {
             }, { code in
                 HengeLog.log("macapps", "terminal: the program ended with \(code)")
                 TerminalSession.shared.hasEnded()
-                DispatchQueue.main.async { TerminalSession.shared.status = "Ended (\(code)). Quit Foundry to run it again." }
+                DispatchQueue.main.async { TerminalSession.shared.status = "Ended (\(code)). Quit GrokActions to run it again." }
             }, &err, err.count)
             let why = String(cString: err)
             if rc != 0 { HengeLog.log("macapps", "terminal: could not start \(name): \(why)") }

@@ -71,7 +71,7 @@ struct DevModeView: View {
             Text("Project").font(.system(size: 15, weight: .semibold)).foregroundStyle(Desk.dim)
             Spacer()
             if projects.isEmpty {
-                Text("None in Files › Foundry › Projects").foregroundStyle(Desk.faint)
+                Text("None in Files › GrokActions › Projects").foregroundStyle(Desk.faint)
             } else {
                 Menu {
                     ForEach(projects, id: \.self) { p in Button(p.lastPathComponent) { choose(p) } }

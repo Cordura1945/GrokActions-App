@@ -154,7 +154,7 @@ enum ProjectMaker {
         }
         for k in o.keys where !keys.contains(k) { throw Failure("\(file): unknown key \"\(k)\". Known: \(keys.sorted().joined(separator: ", ")).") }
         guard FileManager.default.fileExists(atPath: tools.appendingPathComponent("bin/clang").path) else {
-            throw Failure("There is no toolchain: Files > Foundry > Projects needs the Toolchain folder.")
+            throw Failure("There is no toolchain: Files > GrokActions > Projects needs the Toolchain folder.")
         }
         guard let name = o["name"] as? String, !name.isEmpty, !name.contains("/") else { throw Failure("\(file) needs a \"name\".") }
         let t = tools.path, sdk = t + "/sdk/iPhoneOS.sdk", min = o["min_ios"] as? String ?? "17.0"

@@ -108,23 +108,23 @@ enum JITDeviceProblem: Equatable {
             return JITAdvice(message: "Developer Mode is off. Turn it on in Settings › Privacy & Security › Developer Mode, "
                                     + "let the device restart and confirm, then try again.", actions: [])
         case .locked:
-            return JITAdvice(message: "This device was locked. Unlock it, keep Foundry open, then try again.", actions: [])
+            return JITAdvice(message: "This device was locked. Unlock it, keep GrokActions open, then try again.", actions: [])
         case .trustPending:
             return JITAdvice(message: "This device is waiting for you to trust the pairing. Answer the prompt, "
                                     + "then try again.", actions: [])
         case .pairingRejected:
-            return JITAdvice(message: "This device no longer accepts Foundry's pairing. That happens after pairing "
+            return JITAdvice(message: "This device no longer accepts GrokActions's pairing. That happens after pairing "
                                     + "another tool, erasing the device, or using a pairing file made for a different device. "
                                     + "Pair again.", actions: [.pairAgain])
         case .pairingFileUnreadable:
-            return JITAdvice(message: "Foundry's pairing file could not be read. Pair again, or import a fresh pairing file.",
+            return JITAdvice(message: "GrokActions's pairing file could not be read. Pair again, or import a fresh pairing file.",
                              actions: [.pairAgain])
         case .diskImage:
             return JITAdvice(message: "The Developer Disk Image could not be downloaded or mounted. Check that this device "
                                     + "is online, tap Reset Developer Disk Image, then Check setup again.", actions: [])
         case .slept:
             return JITAdvice(message: "The connection dropped when this device slept or locked. Keep the screen on with "
-                                    + "Foundry open, then try again.", actions: [.connectLocalDevVPN])
+                                    + "GrokActions open, then try again.", actions: [.connectLocalDevVPN])
         case .debugserver:
             return JITAdvice(message: "This device's debugging service did not accept the helper. This usually means the "
                                     + "Developer Disk Image is not mounted: tap Check setup, then Enable JIT.", actions: [])
@@ -139,15 +139,15 @@ enum JITNetworkAdvice {
         if problem == .pairing {
             return JITAdvice(
                 message: "This device closed the connection, which usually means it no longer accepts "
-                       + "Foundry's pairing. Pair again, and check that LocalDevVPN is connected.",
+                       + "GrokActions's pairing. Pair again, and check that LocalDevVPN is connected.",
                 actions: [.pairAgain, .connectLocalDevVPN])
         }
         guard situation == .cellularOnly else {
-            return JITAdvice(message: "Foundry couldn't reach this device. Connect LocalDevVPN, then try again.",
+            return JITAdvice(message: "GrokActions couldn't reach this device. Connect LocalDevVPN, then try again.",
                              actions: [.connectLocalDevVPN])
         }
         return JITAdvice(
-            message: "LocalDevVPN can show Connected while iOS still sends Foundry's connection over cellular. "
+            message: "LocalDevVPN can show Connected while iOS still sends GrokActions's connection over cellular. "
                    + "Turn Cellular Data off in Control Center, wait 2 seconds, then turn it back on. "
                    + "Or join any Wi-Fi once; a hotspot works. "
                    + "Keep LocalDevVPN connected, turn off other VPNs such as Tailscale, then try again.",

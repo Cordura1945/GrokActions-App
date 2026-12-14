@@ -101,7 +101,7 @@ struct MacSettingsView: View {
                     }
                     DeskBar(fraction: Double(mac.bytesUsed) / Double(max(mac.diskBytes, 1)))
                     if machines.growing != nil {
-                        Text("Making the disk bigger… keep Foundry open").font(.system(size: 15)).frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Making the disk bigger… keep GrokActions open").font(.system(size: 15)).frame(maxWidth: .infinity, alignment: .leading)
                     } else if !mac.isLinux, !Machines.biggerDisks(than: mac.diskBytes).isEmpty {
                         Menu {
                             ForEach(Machines.biggerDisks(than: mac.diskBytes), id: \.self) { gb in Button("\(gb) GB") { growTo = gb } }
@@ -164,7 +164,7 @@ struct MacSettingsView: View {
             }
             if let name = machines.exporting {
                 VStack(alignment: .leading, spacing: 9) {
-                    Text(machines.checking ? "Checking \(name)'s backup… keep Foundry open" : "Backing up \(name)… keep Foundry open").font(.system(size: 15))
+                    Text(machines.checking ? "Checking \(name)'s backup… keep GrokActions open" : "Backing up \(name)… keep GrokActions open").font(.system(size: 15))
                     DeskBar(fraction: machines.exported)
                 }
                 .padding(17)
@@ -174,9 +174,9 @@ struct MacSettingsView: View {
             if let folder = machines.lastExport {
                 divider
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("\(ByteText.string(UInt64(max(machines.lastExportBytes, 0)))), compressed and checked. To restore it, choose Bring in a Mac and pick this folder. Saved in Files, under Foundry, Exports, \(folder.lastPathComponent). Deleting Foundry deletes it too, so move it somewhere else first.")
+                    Text("\(ByteText.string(UInt64(max(machines.lastExportBytes, 0)))), compressed and checked. To restore it, choose Bring in a Mac and pick this folder. Saved in Files, under GrokActions, Exports, \(folder.lastPathComponent). Deleting GrokActions deletes it too, so move it somewhere else first.")
                         .font(.system(size: 13)).foregroundStyle(Desk.dim)
-                    Button("Move Out of Foundry…") { movingExport = true }
+                    Button("Move Out of GrokActions…") { movingExport = true }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Desk.accentLight)
                 }
                 .padding(17)

@@ -208,7 +208,7 @@ final class Machines: ObservableObject {
                 mac.screenWidth = 1280
                 mac.screenHeight = 800
             } else if info.ecid == nil {
-                throw message("machine.json has no ECID: it is not a Mac exported by Foundry.")
+                throw message("machine.json has no ECID: it is not a Mac exported by GrokActions.")
             }
             importing = mac.name
             unpacked = 0

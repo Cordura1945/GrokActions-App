@@ -212,7 +212,7 @@ enum ProjectTools {
                 let named = (a["folder"] as? String).flatMap { inside($0.hasPrefix("/private/") && !folder.path.hasPrefix("/private/") ? String($0.dropFirst(8)) : $0, folder) }
                 if a["folder"] != nil && named == nil { return (false, "The project must be inside the projects folder.") }
                 guard let p = named.map({ ProjectBuilder.isProject($0) ? $0 : nil }) ?? pick(a, in: folder) else { return (false, missing(folder)) }
-                if !runner.end() { return (false, "The program that runs does not end. Quit Foundry and open it again.") }
+                if !runner.end() { return (false, "The program that runs does not end. Quit GrokActions and open it again.") }
                 let b = ProjectBuilder(root: p, run: run)
                 b.tools = tools
                 // A kit may hold a program that needs the memory a second compiler would take.
@@ -223,7 +223,7 @@ enum ProjectTools {
                 return r
             },
             .init(name: "project_help", about: "How to make a project (an iPhone app or a program) here: the format of henge-project.json, what is in the toolchain, what works and what does not. Read it before starting or porting a project.", inputs: []) { _ in (true, help) },
-            .init(name: "run_command", about: "Run a shell command line (a small POSIX-like shell: pipes, && || ;, redirection, if/for/while, $(...)) in a folder of the projects. Has clang, clang++, ld, ar, cmake, ninja, python3, the built-in cp mv rm mkdir ls cat head tail wc echo test, and any program built here (./build/x). Also the names in $HENGE_TOOLS/bin/devtools.names (grep, sed, awk, find, make, tar, curl, git, xcodebuild, xcrun and more: Foundry's own, with the common options). Returns its output and exit code; the whole output is in .henge-output.txt.",
+            .init(name: "run_command", about: "Run a shell command line (a small POSIX-like shell: pipes, && || ;, redirection, if/for/while, $(...)) in a folder of the projects. Has clang, clang++, ld, ar, cmake, ninja, python3, the built-in cp mv rm mkdir ls cat head tail wc echo test, and any program built here (./build/x). Also the names in $HENGE_TOOLS/bin/devtools.names (grep, sed, awk, find, make, tar, curl, git, xcodebuild, xcrun and more: GrokActions's own, with the common options). Returns its output and exit code; the whole output is in .henge-output.txt.",
                   inputs: [("command", "string", "The command line"), ("folder", "string", "Folder, relative to the projects folder; it is made if not there"),
                            ("timeout_seconds", "integer", "Most time it may take (default 600)")]) { a in
                 guard let c = a["command"] as? String, let d = inside(a["folder"] as? String ?? "", folder) else { return (false, "A command and a folder inside the projects folder are needed.") }
@@ -231,7 +231,7 @@ enum ProjectTools {
                 log("run: \(c.prefix(120))")
                 let r = shell.run(c, in: d, timeout: a["timeout_seconds"] as? Int ?? 600)
                 try? r.output.write(to: d.appendingPathComponent(".henge-output.txt"), atomically: false, encoding: .utf8)
-                return (r.code == 0, "exit code \(r.code)\n" + (ProgramRunner.away ? "(Foundry is in the background: programs get no GPU there.)\n" : "") + ProjectBuilder.clip(r.output))
+                return (r.code == 0, "exit code \(r.code)\n" + (ProgramRunner.away ? "(GrokActions is in the background: programs get no GPU there.)\n" : "") + ProjectBuilder.clip(r.output))
             },
             .init(name: "download", about: "Download a file over https into the projects folder; a .zip, .tar.gz, .tar.xz or .tar.bz2 can be unpacked. For a GitHub repository use github_download.",
                   inputs: [("url", "string", "https address"), ("to", "string", "File, or folder when unpacking, relative to the projects folder"), ("unpack", "boolean", "Unpack it into the folder")]) { a in
@@ -248,13 +248,13 @@ enum ProjectTools {
             .init(name: "github_save", about: "Commit files of a folder to a branch of a GitHub repository the user can write to (never forced; the branch is made when it is not there). Only files that differ are sent. Say exactly what will be sent and where before calling it. Not for game data, discs, keys or anything the user has not agreed to put online.",
                   inputs: [("folder", "string", "The folder that is the repository's top, relative to the projects folder"), ("repo", "string", "owner/name"), ("branch", "string", "Branch to commit to"),
                            ("paths", "string", "Files and folders to send, separated by commas, relative to the folder"), ("message", "string", "The commit's message")]) { a in
-                guard let t = token() else { return (false, "GitHub is not connected: the user adds a token in Foundry, Mac Apps > GitHub.") }
+                guard let t = token() else { return (false, "GitHub is not connected: the user adds a token in GrokActions, Mac Apps > GitHub.") }
                 guard let repo = a["repo"] as? String, GitHub.isRepo(repo), let branch = a["branch"] as? String, let d = inside(a["folder"] as? String ?? "", folder),
                       let m = a["message"] as? String, let p = a["paths"] as? String, !branch.isEmpty, !p.isEmpty else { return (false, "folder, repo, branch, paths and message are needed.") }
                 log("github: saving to \(repo) \(branch)")
                 return GitHub(token: t).save(d, repo: repo, branch: branch, paths: p.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }, message: m)
             },
-            .init(name: "shared_folder", about: "Where the user puts files for you outside the projects folder (Files > Foundry > Shared, also the Mac's shared folder; $HENGE_SHARED), such as a game dump of their own, and what is in it. Use full paths. Change nothing there unless asked; keep what it holds out of github_save.", inputs: []) { _ in
+            .init(name: "shared_folder", about: "Where the user puts files for you outside the projects folder (Files > GrokActions > Shared, also the Mac's shared folder; $HENGE_SHARED), such as a game dump of their own, and what is in it. Use full paths. Change nothing there unless asked; keep what it holds out of github_save.", inputs: []) { _ in
                 let fm = FileManager.default
                 guard let f = shared, let e = fm.enumerator(atPath: f.path) else { return (true, "There is none.") }
                 var lines = [String](), more = 0
@@ -269,7 +269,7 @@ enum ProjectTools {
                   inputs: [("pattern", "string", "Regular expression (ICU)"), ("path", "string", "File or folder to search; default the projects folder"),
                            ("extensions", "string", "Only files with these extensions, separated by commas, such as c,cpp,h"),
                            ("ignore_case", "boolean", "Ignore case"), ("limit", "integer", "Most lines to return (default 200)")]) { a in search(a, in: folder) },
-            .init(name: "run_program", about: "Run the last build in Foundry without its window, until stop_program or the next build. It then takes program_command. Returns the first lines it wrote; its whole output is in run/output.txt of the project.",
+            .init(name: "run_program", about: "Run the last build in GrokActions without its window, until stop_program or the next build. It then takes program_command. Returns the first lines it wrote; its whole output is in run/output.txt of the project.",
                   inputs: [("project", "string", "The project folder's name; not needed when there is only one")]) { a in
                 one.lock(); defer { one.unlock() }
                 guard let p = pick(a, in: folder) else { return (false, missing(folder)) }
@@ -284,7 +284,7 @@ enum ProjectTools {
             .init(name: "stop_program", about: "Stop the running program. Returns the last lines it wrote.", inputs: []) { _ in
                 one.lock(); defer { one.unlock() }
                 let ok = runner.end()
-                return (ok, (ok ? "Stopped.\n" : "It does not end. Quit Foundry and open it again.\n") + ProgramRunner.awayNote + runner.tail())
+                return (ok, (ok ? "Stopped.\n" : "It does not end. Quit GrokActions and open it again.\n") + ProgramRunner.awayNote + runner.tail())
             },
             .init(name: "find_files", about: "List files whose path matches a regular expression.",
                   inputs: [("pattern", "string", "Regular expression"), ("path", "string", "Folder; default the projects folder")]) { a in
@@ -360,7 +360,7 @@ final class ProgramRunner {
     /// Henge has been in the background since the program started: iOS refuses GPU work there, so what it drew
     /// or measured since may be wrong, though it carried on.
     nonisolated(unsafe) static var wasAway = false
-    static var awayNote: String { wasAway ? "(Foundry was in the background while it ran: iOS refuses GPU work there, so pictures and timings since then are not to be trusted.)\n" : "" }
+    static var awayNote: String { wasAway ? "(GrokActions was in the background while it ran: iOS refuses GPU work there, so pictures and timings since then are not to be trusted.)\n" : "" }
     /// One runs: Henge is not kept awake in the background then (KeepAlive), so iOS pauses it with the rest.
     nonisolated(unsafe) static var active = false
     nonisolated(unsafe) private static weak var current: ProgramRunner?
@@ -388,9 +388,9 @@ final class ProgramRunner {
     }
 
     func begin(_ root: URL) -> (ok: Bool, text: String) {
-        let notNow = "Not started: Foundry is in the background, where iOS gives no GPU and a program that draws would die. Do other work, or ask the user to open Foundry and keep it open, then try again."
+        let notNow = "Not started: GrokActions is in the background, where iOS gives no GPU and a program that draws would die. Do other work, or ask the user to open GrokActions and keep it open, then try again."
         if Self.away { return (false, notNow) }
-        if !end() { return (false, "The program that runs does not end. Quit Foundry and open it again.") }
+        if !end() { return (false, "The program that runs does not end. Quit GrokActions and open it again.") }
         let fm = FileManager.default
         guard let plan = try? ProjectBuilder.anyPlan(in: root, tools: tools), let r = plan.run else { return (false, "The project does not say how to run it (\"run\", see project_help).") }
         func b(_ p: String) -> URL { root.appendingPathComponent(p) }

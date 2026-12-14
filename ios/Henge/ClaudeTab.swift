@@ -104,7 +104,7 @@ struct ClaudeTabView: View {
             Divider().padding(.leading, 50)
             tip("paperclip", "Files", "Logs, text, PDFs: pick them here or with the paperclip key. Copied to Projects/Attachments and added to your message.")
             Divider().padding(.leading, 50)
-            tip("folder", "Starts in Projects", "Files → Foundry → Projects")
+            tip("folder", "Starts in Projects", "Files → GrokActions → Projects")
             Divider().padding(.leading, 50)
             tip("hammer", "Builds on the phone", "Ask Claude to build an app; the IPA lands in Shared.")
             Divider().padding(.leading, 50)
@@ -147,7 +147,7 @@ struct ClaudeTabView: View {
                             .buttonStyle(TabButtonStyle(filled: false))
                             .disabled(!session.started)
 
-                            Text(blocked ? "Another program already ran this launch. Quit Foundry and open it again to start Claude."
+                            Text(blocked ? "Another program already ran this launch. Quit GrokActions and open it again to start Claude."
                                  : session.started ? "Screenshots and files go into your message; type your question, then return."
                                  : "Open Claude first, then send screenshots or files.")
                                 .font(.system(size: 13)).foregroundStyle(blocked ? Desk.warn : Desk.faint)

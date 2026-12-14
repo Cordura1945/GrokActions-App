@@ -56,12 +56,12 @@ struct SettingsView: View {
                     Picker("Method", selection: $jit.method) {
                         ForEach(JITMethod.allCases) { Text($0.title).tag($0) }
                     }
-                    Text(jit.method == .automatic ? jit.automaticDescription : "Foundry uses \(jit.method.title).")
+                    Text(jit.method == .automatic ? jit.automaticDescription : "GrokActions uses \(jit.method.title).")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Set up JIT") { jit.showSetup = true }
-                    Toggle("Turn on JIT when Foundry opens", isOn: $jitAtLaunch)
+                    Toggle("Turn on JIT when GrokActions opens", isOn: $jitAtLaunch)
                     if jitAtLaunch {
-                        Text("Foundry connects LocalDevVPN first when it is off, and comes back.")
+                        Text("GrokActions connects LocalDevVPN first when it is off, and comes back.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     LabeledContent("Code region", value: "\(JITBootstrap.jitBytes >> 20) MB, claimed once per launch")
@@ -72,11 +72,11 @@ struct SettingsView: View {
                 .listRowBackground(Desk.card)
                 Section("Memory") {
                     LabeledContent("Extra memory", value: Entitlements.increasedMemory ? "On" : "Off")
-                    LabeledContent("Foundry's limit", value: ByteText.string(UInt64(Entitlements.memoryLimitAtLaunch)))
-                    LabeledContent("Free for Foundry", value: ByteText.string(UInt64(henge_available_memory())))
+                    LabeledContent("GrokActions's limit", value: ByteText.string(UInt64(Entitlements.memoryLimitAtLaunch)))
+                    LabeledContent("Free for GrokActions", value: ByteText.string(UInt64(henge_available_memory())))
                     Text(Entitlements.increasedMemory
                          ? "A Mac's memory is kept out of this limit once JIT is on. If iOS refuses that, it uses free storage instead."
-                         : "This install isn't signed with the increased memory limit entitlement. Reinstall Foundry with a certificate that has it. Export your Mac first if the reinstall replaces the app's data.")
+                         : "This install isn't signed with the increased memory limit entitlement. Reinstall GrokActions with a certificate that has it. Export your Mac first if the reinstall replaces the app's data.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .listRowBackground(Desk.card)
@@ -108,7 +108,7 @@ struct SettingsView: View {
                             Slider(value: $mouseSpeed, in: 0.5...3)
                         }
                         Toggle("Reverse scrolling", isOn: $reverseScrolling)
-                        Text("A mouse works through AssistiveTouch. With one pointer on, Foundry draws the Mac's pointer right where the mouse is, as Madeira does, so it never trails behind. Changes apply the next time Foundry starts.")
+                        Text("A mouse works through AssistiveTouch. With one pointer on, GrokActions draws the Mac's pointer right where the mouse is, as Madeira does, so it never trails behind. Changes apply the next time GrokActions starts.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     .listRowBackground(Desk.card)
@@ -127,7 +127,7 @@ struct SettingsView: View {
                             .pickerStyle(.menu)
                             Toggle("Swap buttons", isOn: $swapButtons)
                         }
-                        Text("Foundry is able to emulate a Magic Trackpad, allowing you to perform native macOS gestures using your device's touchscreen.\n\n\(inputDescription)")
+                        Text("GrokActions is able to emulate a Magic Trackpad, allowing you to perform native macOS gestures using your device's touchscreen.\n\n\(inputDescription)")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     .listRowBackground(Desk.card)
@@ -166,15 +166,15 @@ struct SettingsView: View {
                         Text("1 GB").tag(1024)
                         Text("1.5 GB").tag(1536)
                     }
-                    Text("A bigger code cache empties less often and takes more memory (about 1.75 times its size); Foundry picks one by its memory limit: 1.5 GB where there is plenty, 512 MB where there is little. Applies the next time Foundry opens. If JIT stops turning on, or a Mac closes Foundry during setup, choose a smaller one.")
+                    Text("A bigger code cache empties less often and takes more memory (about 1.75 times its size); GrokActions picks one by its memory limit: 1.5 GB where there is plenty, 512 MB where there is little. Applies the next time GrokActions opens. If JIT stops turning on, or a Mac closes GrokActions during setup, choose a smaller one.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Text("macOS draws a frame for every refresh: 30 Hz leaves the most of the emulated CPU to apps, at the cost of choppier animation; 60 Hz is smoother. Faster disk writes order them without waiting for a full sync; a sudden power loss could lose the last ones. Quicker wake keeps an idle CPU watching for work for 50 µs, at some battery cost. Grouped memory accesses check a page once for several accesses next to each other, at the cost of somewhat more translated code. Superblocks let translated code run past conditional branches. Programs at fixed addresses: macOS and Linux load every program at a random address each time it starts, and Foundry then has to translate it again; with this on they load at the same address every time, so starting programs (compiling, opening apps) takes about half the time once Foundry has seen them. It turns off a protection inside the virtual machine (address randomization), which makes a program there easier to attack by something already running in it. Changes apply the next time a Mac starts.")
+                    Text("macOS draws a frame for every refresh: 30 Hz leaves the most of the emulated CPU to apps, at the cost of choppier animation; 60 Hz is smoother. Faster disk writes order them without waiting for a full sync; a sudden power loss could lose the last ones. Quicker wake keeps an idle CPU watching for work for 50 µs, at some battery cost. Grouped memory accesses check a page once for several accesses next to each other, at the cost of somewhat more translated code. Superblocks let translated code run past conditional branches. Programs at fixed addresses: macOS and Linux load every program at a random address each time it starts, and GrokActions then has to translate it again; with this on they load at the same address every time, so starting programs (compiling, opening apps) takes about half the time once GrokActions has seen them. It turns off a protection inside the virtual machine (address randomization), which makes a program there easier to attack by something already running in it. Changes apply the next time a Mac starts.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .listRowBackground(Desk.card)
                 Section("Linux") {
                     Toggle("3D graphics on the GPU", isOn: $linux3D)
-                    Text("A Linux machine's OpenGL runs on the phone's GPU (virgl, drawn with Metal through ANGLE) when this build of Foundry carries the GPU libraries. Off, Linux draws with the CPU. Applies the next time a Linux machine starts.")
+                    Text("A Linux machine's OpenGL runs on the phone's GPU (virgl, drawn with Metal through ANGLE) when this build of GrokActions carries the GPU libraries. Off, Linux draws with the CPU. Applies the next time a Linux machine starts.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Toggle("Don't wait for the GPU", isOn: $linuxGPUAsync)
                     Text("Linux's 3D drawing is queued for the GPU while Linux keeps running, instead of Linux stopping until each piece is drawn: smoother. Off, Linux waits for every piece, as earlier builds did. Applies the next time a Linux machine starts.")
@@ -189,26 +189,26 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.asciiCapable)
                         .onChange(of: engineOptions) { text in EngineTuning.saveOptions(text) }
-                    Text("For testing: one NAME=value on each line, for example HV_JIT_SEGMENTS=32. The same as the file henge-env.txt in Foundry's folder in the Files app. They apply the next time a Mac or Linux machine starts; clear the box to go back to Foundry's own settings. A line HENGE_LOG_URL=https://… sends Foundry's log to that address while Foundry is open, a piece a minute, for whoever is helping you: only use an address you were given for that.")
+                    Text("For testing: one NAME=value on each line, for example HV_JIT_SEGMENTS=32. The same as the file henge-env.txt in GrokActions's folder in the Files app. They apply the next time a Mac or Linux machine starts; clear the box to go back to GrokActions's own settings. A line HENGE_LOG_URL=https://… sends GrokActions's log to that address while GrokActions is open, a piece a minute, for whoever is helping you: only use an address you were given for that.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .listRowBackground(Desk.card)
                 .onAppear { engineOptions = EngineTuning.loadOptions() }
                 Section("In the Background") {
-                    Toggle("Keep Foundry awake", isOn: $keepAlive)
-                    Text("While a Mac is open, macOS is installing, or Claude works in the Mac Apps terminal, Foundry stays awake when you leave it or the screen locks, so iOS is much less likely to close it, and an install or Claude's work goes on. A running Mac waits, paused, until you are back. Foundry plays silence to do this; other apps' audio is not interrupted.")
+                    Toggle("Keep GrokActions awake", isOn: $keepAlive)
+                    Text("While a Mac is open, macOS is installing, or Claude works in the Mac Apps terminal, GrokActions stays awake when you leave it or the screen locks, so iOS is much less likely to close it, and an install or Claude's work goes on. A running Mac waits, paused, until you are back. GrokActions plays silence to do this; other apps' audio is not interrupted.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .listRowBackground(Desk.card)
                 Section("Instant Resume") {
                     Toggle("Resume where you left off", isOn: $instantResume)
-                    Text("When you leave Foundry, the running Mac is saved to storage, and opening it again picks up where it was in a few seconds, even after iOS closes Foundry. The save is about the size of the Mac's memory in use, compressed. The Mac pauses while Foundry is in the background, so its sound stops. Experimental.")
+                    Text("When you leave GrokActions, the running Mac is saved to storage, and opening it again picks up where it was in a few seconds, even after iOS closes GrokActions. The save is about the size of the Mac's memory in use, compressed. The Mac pauses while GrokActions is in the background, so its sound stops. Experimental.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .listRowBackground(Desk.card)
                 Section("Mac Apps") {
                     Toggle("Mac apps without macOS", isOn: $macApps)
-                    Text("Bring in a .dmg or an .app (the + button on Home) and run it inside Foundry through its own translation layer, without starting a Mac. Programs without windows run today; apps with windows don't yet. Experimental.")
+                    Text("Bring in a .dmg or an .app (the + button on Home) and run it inside GrokActions through its own translation layer, without starting a Mac. Programs without windows run today; apps with windows don't yet. Experimental.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .listRowBackground(Desk.card)
@@ -223,7 +223,7 @@ struct SettingsView: View {
                         ForEach(DeskAppearance.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Text("System follows the \(Device.name)'s Light or Dark setting. Foundry stays dark while a Mac is running.")
+                    Text("System follows the \(Device.name)'s Light or Dark setting. GrokActions stays dark while a Mac is running.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .listRowBackground(Desk.card)

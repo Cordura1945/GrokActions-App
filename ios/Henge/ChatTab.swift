@@ -1237,7 +1237,7 @@ struct ChatWindow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("✻").font(Oled.mono(16, .bold)).foregroundStyle(Oled.orange)
-                Text("Welcome to Foundry Chat").font(Oled.mono(15, .bold)).foregroundStyle(Oled.text)
+                Text("Welcome to GrokActions Chat").font(Oled.mono(15, .bold)).foregroundStyle(Oled.text)
             }
             Text(baseURL.isEmpty ? "No server set yet." : "Server: \(URL(string: baseURL)?.host ?? baseURL)")
                 .font(Oled.mono(13)).foregroundStyle(Oled.dim)
