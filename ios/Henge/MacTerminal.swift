@@ -107,6 +107,43 @@ final class TerminalSession: ObservableObject {
     static var grokHome: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Grok Home", isDirectory: true)
     }
+    /// Projects/AGENTS.md, which Grok reads at the start (Claude Code reads CLAUDE.md): that it is on an iPhone, that it can
+    /// build IPAs here, and with which tools. Written while the file is GrokActions' own (its first line); a file the user
+    /// wrote is left alone.
+    static let grokGuideMark = "<!-- GrokActions: written by the app; delete this line to keep your own version -->"
+    static func writeGrokGuide() {
+        let url = projects.appendingPathComponent("AGENTS.md")
+        if let old = try? String(contentsOf: url, encoding: .utf8), !old.hasPrefix(grokGuideMark) { return }
+        let guide = """
+        \(grokGuideMark)
+        # GrokActions: so arbeitest du hier
+
+        Du bist Grok Build und läufst direkt auf einem iPhone, in der App GrokActions: ohne Mac, ohne PC, ohne Cloud-Build.
+        GrokActions bringt eine eigene Toolchain mit (clang, Swift, iPhone-SDK, cmake, ninja, python3, git) und baut hier fertige Apps.
+
+        ## Was du hier kannst
+        - **iPhone-Apps bauen und als IPA ausgeben.** Das geht hier wirklich. Sag nie, dass du keine IPA erstellen kannst.
+        - Programme für das iPhone bauen und ohne Fenster direkt ausführen (Tests, Werkzeuge, Konverter).
+        - Quellcode von GitHub laden, Projekte portieren, Build-Fehler lesen und beheben.
+
+        ## Deine Werkzeuge (MCP-Server „henge“)
+        - `project_help`: **Lies das vor jedem neuen Projekt.** Format von henge-project.json, was die Toolchain kann und was nicht.
+        - `build`: baut aus henge-project.json eine IPA (oder ein Programm). Bei Fehlern: Log lesen, beheben, neu bauen.
+        - `run_command`: Shell-Befehle und die Toolchain. Dein eingebautes bash ist hier abgeschaltet, weil iOS kein fork erlaubt: **Befehle immer mit run_command.**
+        - `run_program`, `program_command`, `stop_program`: ein gebautes Programm starten, steuern, beenden.
+        - `search`, `find_files`: im Projekt suchen.
+        - `download`, `github_download`: Dateien und Repos laden. `github_save`: Dateien auf GitHub speichern (nur wenn der Nutzer es will).
+        - `shared_folder`: der Ordner „Shared“ in der Dateien-App.
+
+        ## Regeln
+        - Fertige IPAs kommen nach **Shared**. Nenne dem Nutzer den Dateinamen: Er signiert und installiert sie selbst (Feather, SideStore).
+        - Ein Schritt nach dem anderen, keine parallelen Builds (der Speicher ist knapp).
+        - Jedes Projekt bekommt einen eigenen Ordner ohne Leerzeichen im Namen, mit einer CLAUDE.md: was fertig ist, was als Nächstes kommt, der Build-Befehl.
+        - Antworte in der Sprache des Nutzers und erkläre einfach: Er ist kein Profi-Entwickler.
+        """
+        try? FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+        try? guide.write(to: url, atomically: true, encoding: .utf8)
+    }
     /// Whether a Mac program is Grok Build (its file is named grok…).
     static func isGrok(_ app: MacApp) -> Bool { (app.executable as NSString).lastPathComponent.lowercased().hasPrefix("grok") }
 
@@ -189,6 +226,7 @@ final class TerminalSession: ObservableObject {
             if let roots = Bundle.main.path(forResource: "grok-roots", ofType: "pem") { env.append("SSL_CERT_FILE=\(roots)") }
             env.append("HENGE_TERM_STDERR=1")
             args += ["--disallowed-tools", "bash"]
+            Self.writeGrokGuide()
         }
         if isClaude || isGrok {
             if isClaude {
