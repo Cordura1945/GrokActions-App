@@ -38,6 +38,7 @@ final class GrokAgent: ObservableObject {
     private let lock = NSLock()
     private var buffer = Data()
     private var isWorking = false
+    private var logged = 0
 
     /// Something is going on that is worth keeping the app awake for (KeepAlive).
     var working: Bool { lock.lock(); defer { lock.unlock() }; return isWorking || (server?.busy ?? false) }
@@ -112,10 +113,19 @@ final class GrokAgent: ObservableObject {
     }
 
     private func handshake() {
+        HengeLog.log("grok", "chat: Grok started, saying hello")
+        // A Grok that never answers would leave "Grok startet…" forever.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) {
+            guard self.phase == .starting, self.sessionId == nil else { return }
+            HengeLog.log("grok", "chat: no answer from Grok after 2 minutes")
+            self.phase = .failed("Grok antwortet seit 2 Minuten nicht. Wische GrokActions weg und öffne es neu. "
+                                 + "Die Protokolle dazu: Dateien › GrokActions › henge.log und henge-native.log.")
+        }
         request("initialize", ["protocolVersion": 1,
                                "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false], "terminal": false] as [String: Any],
                                "clientInfo": ["name": "GrokActions", "version": "1"]]) { _, error in
             if let error { self.phase = .failed("Grok antwortet nicht: \(error)"); return }
+            HengeLog.log("grok", "chat: Grok answered, opening a session")
             self.newSession()
         }
     }
@@ -225,8 +235,18 @@ final class GrokAgent: ObservableObject {
         }
         lock.unlock()
         let messages = lines.compactMap { line -> [String: Any]? in
-            guard let start = line.firstIndex(of: UInt8(ascii: "{")) else { return nil } // anything before a message is not one
-            return (try? JSONSerialization.jsonObject(with: line[start...])) as? [String: Any]
+            // Anything before a message is not one; it goes to the log, where it shows what went wrong.
+            if let start = line.firstIndex(of: UInt8(ascii: "{")),
+               let m = (try? JSONSerialization.jsonObject(with: line[start...])) as? [String: Any] {
+                if logged < 8 {
+                    logged += 1
+                    HengeLog.log("grok", "chat: from Grok: \(String(decoding: line.prefix(300), as: UTF8.self))")
+                }
+                return m
+            }
+            let text = String(decoding: line.prefix(300), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { HengeLog.log("grok", "chat: Grok wrote: \(text)") }
+            return nil
         }
         guard !messages.isEmpty else { return }
         DispatchQueue.main.async { messages.forEach(self.handle) }
