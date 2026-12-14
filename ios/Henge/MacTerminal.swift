@@ -102,6 +102,13 @@ final class TerminalSession: ObservableObject {
     static var home: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Terminal Home", isDirectory: true)
     }
+    /// Grok Build's own home folder: its sign-in (~/.grok) and the build tools' address (~/.claude.json, which Grok reads
+    /// for MCP servers), apart from Claude Code's.
+    static var grokHome: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Grok Home", isDirectory: true)
+    }
+    /// Whether a Mac program is Grok Build (its file is named grok…).
+    static func isGrok(_ app: MacApp) -> Bool { (app.executable as NSString).lastPathComponent.lowercased().hasPrefix("grok") }
 
     /// One of the kit's tools, run in this process.
     static func runTool(_ tool: String, _ args: [String], _ env: [String], _ cwd: String?) -> (code: Int32, output: String) {
@@ -172,18 +179,36 @@ final class TerminalSession: ObservableObject {
         try? fm.createDirectory(at: Sharing.folder, withIntermediateDirectories: true)
         setenv("HENGE_SHARED", Sharing.folder.path, 1) // for the tools
         env.append("HENGE_SHARED=" + Sharing.folder.path)
-        if (app.executable as NSString).lastPathComponent.lowercased().hasPrefix("claude") {
-            args += ["--add-dir", Sharing.folder.path]
-            let chats = ProjectMaker.moveChats(home: Self.home, here: Self.projects.path)
-            if chats > 0 { HengeLog.log("macapps", "terminal: \(chats) chat(s) of an earlier install are in /resume again") }
+        let isClaude = (app.executable as NSString).lastPathComponent.lowercased().hasPrefix("claude"), isGrok = Self.isGrok(app)
+        if isGrok {
+            // Grok Build: its own home; root certificates from a file (iOS has no SecTrustSettings); its screen, which it
+            // draws on standard error, to the terminal; and no built-in shell, which starts commands with fork (iOS has
+            // none): it runs them with the build tools' run_command instead.
+            try? fm.createDirectory(at: Self.grokHome, withIntermediateDirectories: true)
+            env = env.map { $0.hasPrefix("HOME=") ? "HOME=\(Self.grokHome.path)" : $0 }
+            if let roots = Bundle.main.path(forResource: "grok-roots", ofType: "pem") { env.append("SSL_CERT_FILE=\(roots)") }
+            env.append("HENGE_TERM_STDERR=1")
+            args += ["--disallowed-tools", "bash"]
+        }
+        if isClaude || isGrok {
+            if isClaude {
+                args += ["--add-dir", Sharing.folder.path]
+                let chats = ProjectMaker.moveChats(home: Self.home, here: Self.projects.path)
+                if chats > 0 { HengeLog.log("macapps", "terminal: \(chats) chat(s) of an earlier install are in /resume again") }
+            }
             let s = ToolServer(tools: ProjectTools.make(folder: Self.projects, home: Self.home, token: { GitHubToken.read() }, run: Self.runTool, program: Self.runProgram, stop: { henge_tl_program_stop() }, stopTools: { henge_tl_tool_stop($0) }, shared: Sharing.folder) {
                 HengeLog.log("macapps", "terminal: \($0)")
             })
             if s.start() {
                 env.append(s.export())
-                let config = Self.home.appendingPathComponent("henge-tools.json")
-                s.writeConfig(to: config, github: GitHubToken.read())
-                args += ["--mcp-config", config.path]
+                if isGrok {
+                    // Grok reads MCP servers from ~/.claude.json (user scope, trusted): its own home holds only these.
+                    s.writeConfig(to: Self.grokHome.appendingPathComponent(".claude.json"), github: GitHubToken.read())
+                } else {
+                    let config = Self.home.appendingPathComponent("henge-tools.json")
+                    s.writeConfig(to: config, github: GitHubToken.read())
+                    args += ["--mcp-config", config.path]
+                }
                 env += ["MCP_TOOL_TIMEOUT=1800000", "MCP_TIMEOUT=60000"]
                 server = s
                 // In the background iOS takes the port away; it is opened again before the program asks.
@@ -556,6 +581,13 @@ final class TerminalUIView: UIView, UIKeyInput, UITextInputTraits, UIEditMenuInt
         // A tap on a handle keeps the selection and its menu.
         if selection != nil, handle(at: g.location(in: self)) != nil { return }
         if selection != nil { deselect(); return }
+        // A program that takes the mouse (in the form with numbers) gets the tap as a click: Grok's links and buttons.
+        let (mouse, numbers, cols, rows) = session.read { ($0.mouse, $0.mouseNumbers, $0.cols, $0.rows) }
+        if mouse && numbers {
+            let p = g.location(in: self)
+            let c = min(max(1, Int((p.x - 4) / cell.width) + 1), cols), r = min(max(1, Int(p.y / cell.height) + 1), rows)
+            session.send("\u{1b}[<0;\(c);\(r)M\u{1b}[<0;\(c);\(r)m")
+        }
         if !isFirstResponder { becomeFirstResponder() }
     }
     @objc private func panned(_ g: UIPanGestureRecognizer) {

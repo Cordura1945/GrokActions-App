@@ -5,16 +5,16 @@ import UIKit
 /// A Mac's screen is the only colourful thing here. Dark, or light (Settings › Appearance);
 /// a running Mac's session is always dark.
 enum Desk {
-    // Dark is pure black (OLED) with bright text and a coral accent, matching the terminal.
+    // Dark is pure black (OLED) with bright text and GrokActions' blue accent.
     static let page = tone(light: (242, 243, 247), dark: (0, 0, 0))
     static let card = tone(light: (255, 255, 255), dark: (16, 16, 16))
     static let raised = tone(light: (228, 230, 236), dark: (34, 34, 34))
     static let text = tone(light: (17, 19, 24), dark: (255, 255, 255))
     static let dim = tone(light: (92, 97, 112), dark: (184, 184, 184))
     static let faint = tone(light: (138, 143, 157), dark: (130, 130, 130))
-    static let accent = Color(red: 214 / 255, green: 104 / 255, blue: 72 / 255)
-    /// Coral for tints and text: lighter on the black page, deeper on the light one.
-    static let accentLight = tone(light: (190, 84, 52), dark: (255, 140, 102))
+    static let accent = Color(red: 30 / 255, green: 136 / 255, blue: 255 / 255)
+    /// Blue for tints and text: lighter on the black page, deeper on the light one.
+    static let accentLight = tone(light: (20, 100, 220), dark: (100, 175, 255))
     static let good = tone(light: (20, 145, 90), dark: (57, 217, 138))
     static let warn = tone(light: (184, 119, 0), dark: (255, 188, 46))
     static let bad = tone(light: (210, 56, 43), dark: (255, 122, 112))

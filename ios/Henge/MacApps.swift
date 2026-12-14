@@ -30,7 +30,11 @@ struct MacApp: Identifiable, Hashable {
         executable = withUnsafeBytes(of: info.executable) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
         arm64 = info.arm64 != 0
         intel = info.x86_64 != 0
-        kind = info.kind
+        // Grok Build links AppKit but only looks its classes up by name (to copy and open links), and Mac-only
+        // frameworks load as stand-ins in the terminal: it is a terminal program, not a windowed app.
+        let file = (executable as NSString).lastPathComponent.lowercased()
+        let bundled = executable.contains(".app/")
+        kind = info.kind == Int32(HENGE_TL_APPKIT.rawValue) && !bundled && file.hasPrefix("grok") ? Int32(HENGE_TL_PROGRAM.rawValue) : info.kind
     }
 
     var canRun: Bool { kind == Int32(HENGE_TL_PROGRAM.rawValue) }

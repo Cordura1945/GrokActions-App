@@ -47,14 +47,14 @@ struct HengeApp: App {
 }
 
 struct RootView: View {
-    enum Tab: Hashable { case macs, claude, chat, dev, install, settings }
+    enum Tab: Hashable { case grok, macs, claude, chat, dev, install, settings }
     static let showDevKey = "henge.showDevTab"
 
     @ObservedObject private var machines = Machines.shared
     @ObservedObject private var jit = JITCoordinator.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var running: VirtualMac?
-    @State private var tab = Tab.claude
+    @State private var tab = Tab.grok
     @AppStorage(DeskAppearance.key) private var appearance = DeskAppearance.system
     @AppStorage(RootView.showDevKey) private var showDevTab = true
     @State private var chatLink: ChatLink?
@@ -62,6 +62,9 @@ struct RootView: View {
     var body: some View {
         ZStack {
             TabView(selection: $tab) {
+                GrokTabView()
+                    .tabItem { Label("Grok", systemImage: "sparkles") }
+                    .tag(Tab.grok)
                 ClaudeTabView()
                     .tabItem { Label("Claude", systemImage: "terminal") }
                     .tag(Tab.claude)

@@ -426,6 +426,31 @@ static int is_tool_proc(uint64_t ident, int16_t filter) { return filter == EVFIL
 KEVENT(kevent, struct kevent, , , &ch[i], NULL, &rest[n], NULL)
 KEVENT(kevent64, struct kevent64_s, unsigned flags FLAGS_COMMA, flags FLAGS_COMMA, NULL, &ch[i], NULL, &rest[n])
 
+/* A program that draws its screen on standard error (Grok Build: it clones fd 2 for the screen, then points fd 2 at
+   /dev/null). Here fd 2 is the app's own log, one process for both: with HENGE_TERM_STDERR=1 a clone of fd 2 is a clone
+   of the terminal (fd 1) instead, and moving something onto fd 2 is answered as done without doing it, so the screen
+   goes to the terminal and the log keeps working. */
+static int stderr_screen;
+static int term_dup(int fd) {
+    int (*next)(int) = tl_runtime_lookup("_dup");
+    if (stderr_screen && fd == 2) fd = 1;
+    return (next ? next : dup)(fd);
+}
+static int term_dup2(int from, int to) {
+    if (stderr_screen && to == 2) return 2;
+    int (*next)(int, int) = tl_runtime_lookup("_dup2");
+    return (next ? next : dup2)(from, to);
+}
+static int term_fcntl(int fd, int cmd, ...) {
+    va_list ap;
+    va_start(ap, cmd);
+    intptr_t arg = va_arg(ap, intptr_t);
+    va_end(ap);
+    if (stderr_screen && fd == 2 && (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC)) fd = 1;
+    int (*next)(int, int, ...) = tl_runtime_lookup("_fcntl");
+    return (next ? next : fcntl)(fd, cmd, arg);
+}
+
 /* The loader answers these itself: asked first. */
 static void *first_lookup(const char *symbol) {
     void *action = tl_tool_file_action(symbol);
@@ -439,6 +464,9 @@ static void *first_lookup(const char *symbol) {
     if (!strcmp(symbol, "_stat")) return (void *)term_stat;
     if (!strcmp(symbol, "_kevent")) return (void *)term_kevent;
     if (!strcmp(symbol, "_kevent64")) return (void *)term_kevent64;
+    if (stderr_screen && !strcmp(symbol, "_dup")) return (void *)term_dup;
+    if (stderr_screen && !strcmp(symbol, "_dup2")) return (void *)term_dup2;
+    if (stderr_screen && !strcmp(symbol, "_fcntl")) return (void *)term_fcntl;
     return NULL;
 }
 
@@ -500,6 +528,9 @@ int henge_tl_term_start(const char *path, const char *const *args, const char *c
         free(copy);
     }
     if (dir && chdir(dir)) fprintf(stderr, "henge: term: cannot enter %s: %s\n", dir, strerror(errno));
+    const char *screen = getenv("HENGE_TERM_STDERR");
+    stderr_screen = screen && !strcmp(screen, "1");
+    if (stderr_screen) fprintf(stderr, "henge: term: the program's screen on standard error goes to the terminal\n");
     signal(SIGPIPE, SIG_IGN);
     memset(&host, 0, sizeof host);
     size_t keep = (size_t)16 << 20; /* the region's start stays QEMU's way of finding it; the rest is the program's */
