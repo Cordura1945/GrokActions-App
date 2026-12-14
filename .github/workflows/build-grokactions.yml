@@ -1,21 +1,28 @@
-# .github/workflows/build-henge.yml
-#
-# Builds a Henge.ipa from your fork's main branch on a GitHub-hosted macOS
-# runner, no Mac needed. Free on a PUBLIC repo: public repos get unlimited
-# minutes on hosted runners, including macOS. On a private repo, macOS minutes
-# bill at 10x, so the free tier's ~2000 min/month is only ~200 macOS minutes.
-#
-# The IPA comes out unsigned with ad-hoc signing (package_ipa.sh's normal
-# output). SideStore/AltStore re-signs it with your certificate on install
-# and keeps the entitlements it can; increased-memory-limit only survives if
-# your certificate carries it, and Henge falls back to file-backed guest RAM
-# without it.
+name: Build GrokActions IPA
 
-name: Build Henge IPA
-
-# Manual only (Actions tab > Build Henge IPA > Run workflow): pushes to main don't build an IPA.
+# Runs by hand (Actions > Build GrokActions IPA > Run workflow) and on pushes to main that change the app.
 on:
   workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'core/**'
+      - 'devices/**'
+      - 'host/**'
+      - 'tl/**'
+      - 'tools/**'
+      - 'third_party/**'
+      - 'Makefile'
+      - '.github/workflows/build-grokactions.yml'
+
+permissions:
+  contents: write
+
+# A newer push replaces a build still running.
+concurrency:
+  group: build-grokactions
+  cancel-in-progress: true
 
 env:
   HUSK: ${{ github.workspace }}/Husk
@@ -101,20 +108,29 @@ jobs:
         working-directory: Henge
         run: zsh ios/scripts/package_ipa.sh
 
-      - name: Upload Henge.ipa
+      - name: Name it GrokActions.ipa
+        run: |
+          mkdir -p out
+          cp /Users/runner/Desktop/Henge.ipa out/GrokActions.ipa
+          ls -l out
+
+      - name: Upload GrokActions.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: Henge-ipa-${{ github.sha }}
-          path: /Users/runner/Desktop/Henge.ipa
+          name: GrokActions-ipa-${{ github.sha }}
+          path: out/GrokActions.ipa
           if-no-files-found: error
 
-      - name: Package Henge.tipa
+      # A release per build: Safari downloads the .ipa directly (no zip, no sign-in), and
+      # releases/latest/download/GrokActions.ipa always points at the newest one.
+      - name: Publish as release
         working-directory: Henge
-        run: zsh ios/scripts/package_ipa.sh --trollstore
-
-      - name: Upload Henge.tipa
-        uses: actions/upload-artifact@v4
-        with:
-          name: Henge-tipa-${{ github.sha }}
-          path: /Users/runner/Desktop/Henge.tipa
-          if-no-files-found: error
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" ../out/GrokActions.ipa \
+            --target "${{ github.sha }}" \
+            --latest \
+            --title "GrokActions Build ${{ github.run_number }}" \
+            --notes "Unsignierte IPA aus Commit ${GITHUB_SHA:0:7}. In Safari auf **GrokActions.ipa** tippen, mit Feather öffnen und signieren."

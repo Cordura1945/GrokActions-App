@@ -1,4 +1,22 @@
 <p align="center">
+  <img src="ios/Henge/AppIcon.icon/Assets/grokactions.png" width="120" height="120" alt="GrokActions">
+</p>
+
+<h1 align="center">GrokActions</h1>
+
+<p align="center">Build iPhone apps on your iPhone, with Grok.</p>
+
+GrokActions is its own app, built from [Foundry](https://github.com/Tomba247/Henge/tree/foundry-0.4.0) 0.4.0
+by **Tomba247**, which is built on [Henge](https://github.com/Leviidev/Henge) by **Leviidev**. Henge's engine,
+its JIT and running Mac programs on the iPhone are Leviidev's and Henge's contributors' work; the coding
+terminal, the toolchain and the Linux machines are Tomba247's. GPL-2.0-or-later, like both.
+
+It installs beside Foundry and Henge (its own bundle ID, `com.grokactions.app`), and its builds come from
+GitHub Actions: **[download the newest IPA](../../releases/latest/download/GrokActions.ipa)**.
+
+---
+
+<p align="center">
   <img src="FoundryIcon-1024.png" width="120" height="120" alt="Foundry">
 </p>
 
