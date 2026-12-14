@@ -322,7 +322,11 @@ struct GrokTabView: View {
                         if !jitReady && !session.started { jitWarning }
                         if grok != nil { openButton; terminalButton; starterGrid }
                         status
-                        if blocked && terminalBlocked {
+                        if blocked && session.started {
+                            Text("Grok läuft gerade im Terminal. Für den Chat: GrokActions in der App-Übersicht wegwischen, neu öffnen und gleich „Grok öffnen“ tippen.")
+                                .font(.system(size: 13)).foregroundStyle(Desk.warn)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.bottom, 16)
+                        } else if blocked && terminalBlocked {
                             Text("In diesem Start lief schon ein anderes Programm. Schließe GrokActions (wegwischen) und öffne es neu.")
                                 .font(.system(size: 13)).foregroundStyle(Desk.warn)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.bottom, 16)
